@@ -19,9 +19,28 @@ const CATEGORIAS_BASE = [
   { id: 'suscripciones', nombre: 'Suscripciones y apps', tipo: 'gusto' },
   { id: 'compras', nombre: 'Compras y ropa', tipo: 'gusto' },
   { id: 'salud', nombre: 'Salud y cuidado', tipo: 'necesidad' },
-  { id: 'envios', nombre: 'Envíos a personas', tipo: 'necesidad' },
+  { id: 'envios', nombre: 'Envíos a personas', tipo: 'gusto' },
   { id: 'otros', nombre: 'Otros', tipo: 'necesidad' },
 ];
+
+// Plan por defecto: sueldo de 800.000, ahorro del 25 % (200.000) y el resto repartido en topes.
+const PLAN = {
+  ingresoMensual: 800000,
+  metaAhorro: 25,
+  topes: {
+    servicios: 230000,   // celular 120.000 + internet 100.000 + recargas 10.000
+    transporte: 40000,
+    mercado: 20000,      // solo tu parte
+    comida: 90000,       // comida afuera
+    salidas: 50000,
+    envios: 50000,       // vacas y cuentas con amigos
+    domicilios: 10000,
+    compras: 30000,
+    suscripciones: 20000,
+    salud: 20000,
+    otros: 40000,        // imprevistos
+  },
+};
 
 // Palabras para clasificar solo. Las de 4 letras o menos tienen que aparecer como palabra completa.
 const PALABRAS = {
@@ -48,8 +67,9 @@ const NIVELES = {
 function dbVacia() {
   return {
     version: 1,
-    ajustes: { ingresoMensual: 0, metaAhorro: 10 },
-    categorias: CATEGORIAS_BASE.map(c => ({ ...c, presupuesto: 0 })),
+    ajustes: { ingresoMensual: PLAN.ingresoMensual, metaAhorro: PLAN.metaAhorro },
+    categorias: CATEGORIAS_BASE.map(c => ({ ...c, presupuesto: PLAN.topes[c.id] || 0 })),
+    plan: 1,
     movimientos: [],
     reglas: [],
     ejemplo: false,
@@ -62,7 +82,17 @@ function cargar() {
     if (d && d.version === 1 && Array.isArray(d.movimientos)) {
       const base = dbVacia();
       const r = { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes } };
-      for (const c of base.categorias) if (!r.categorias.some(x => x.id === c.id)) r.categorias.splice(r.categorias.length - 1, 0, c);
+      for (const c of base.categorias) if (!r.categorias.some(x => x.id === c.id)) r.categorias.splice(r.categorias.length - 1, 0, { ...c });
+      if (!d.plan) {
+        // Una sola vez: pone el plan en lo que no hayas cambiado tú.
+        for (const c of r.categorias) if (!c.presupuesto && PLAN.topes[c.id]) c.presupuesto = PLAN.topes[c.id];
+        if (!Number(r.ajustes.ingresoMensual)) r.ajustes.ingresoMensual = PLAN.ingresoMensual;
+        if (Number(r.ajustes.metaAhorro) === 10) r.ajustes.metaAhorro = PLAN.metaAhorro;
+        const env = r.categorias.find(c => c.id === 'envios');
+        if (env) env.tipo = 'gusto';
+        r.plan = 1;
+        localStorage.setItem(KEY, JSON.stringify(r));
+      }
       return r;
     }
   } catch (e) { /* datos dañados: se empieza de cero */ }
