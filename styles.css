@@ -298,6 +298,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   border: 1px solid var(--line);
   background: var(--surface);
   font-weight: 600;
+  color: var(--ink);
   cursor: pointer;
   text-decoration: none;
 }
