@@ -379,6 +379,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 }
 .imp:first-child { border-top: 0; }
 .imp input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
+.imp > div { min-width: 0; }
 .imp .desc { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .imp .meta { font-size: .78rem; color: var(--muted); }
 .imp .monto { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }

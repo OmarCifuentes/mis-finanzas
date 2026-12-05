@@ -16,22 +16,23 @@ const CATEGORIAS_BASE = [
   { id: 'salidas', nombre: 'Salidas y rumba', tipo: 'gusto' },
   { id: 'transporte', nombre: 'Transporte', tipo: 'necesidad' },
   { id: 'servicios', nombre: 'Servicios y celular', tipo: 'necesidad' },
-  { id: 'suscripciones', nombre: 'Suscripciones', tipo: 'gusto' },
+  { id: 'suscripciones', nombre: 'Suscripciones y apps', tipo: 'gusto' },
   { id: 'compras', nombre: 'Compras y ropa', tipo: 'gusto' },
   { id: 'salud', nombre: 'Salud y cuidado', tipo: 'necesidad' },
+  { id: 'envios', nombre: 'Envíos a personas', tipo: 'necesidad' },
   { id: 'otros', nombre: 'Otros', tipo: 'necesidad' },
 ];
 
 // Palabras para clasificar solo. Las de 4 letras o menos tienen que aparecer como palabra completa.
 const PALABRAS = {
   domicilios: ['rappi', 'ifood', 'didi food', 'uber eats', 'domicilio', 'domicilios', 'merqueo'],
-  suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva'],
+  suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva', 'pagseguro', 'google', 'minecraft', 'tinder', 'gotinder', 'free fire', 'garena', 'roblox'],
   transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus'],
-  mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio'],
-  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla'],
-  salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba'],
-  servicios: ['claro', 'movistar', 'tigo', 'wom', 'etb', 'enel', 'codensa', 'vanti', 'acueducto', 'epm', 'internet', 'une', 'recarga'],
-  compras: ['amazon', 'mercadolibre', 'mercado libre', 'mercado pago', 'falabella', 'zara', 'h&m', 'koaj', 'arturo calle', 'shein', 'temu', 'aliexpress', 'adidas', 'nike', 'studio f', 'pull&bear', 'bershka', 'ktronix', 'homecenter', 'tennis', 'americanino', 'totto', 'panamericana', 'miniso', 'flamingo', 'dollarcity'],
+  mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio', 'sto', 'sao', 'urban fresh', 'urban fr', 'ara'],
+  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta'],
+  salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba', 'multiplex'],
+  servicios: ['claro', 'movistar', 'tigo', 'wom', 'etb', 'enel', 'codensa', 'vanti', 'acueducto', 'epm', 'internet', 'une', 'recarga', 'gases del caribe', 'air e', 'triple a'],
+  compras: ['amazon', 'mercadolibre', 'mercado libre', 'mercado pago', 'falabella', 'zara', 'h&m', 'koaj', 'arturo calle', 'shein', 'temu', 'aliexpress', 'adidas', 'nike', 'studio f', 'pull&bear', 'bershka', 'ktronix', 'homecenter', 'homencenter', 'tennis', 'americanino', 'totto', 'panamericana', 'miniso', 'flamingo', 'dollarcity'],
   salud: ['drogueria', 'farmacia', 'cruz verde', 'farmatodo', 'cafam', 'eps', 'medic', 'odont', 'optica', 'laboratorio', 'smart fit', 'smartfit', 'bodytech', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'spa'],
 };
 
@@ -60,7 +61,9 @@ function cargar() {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d && d.version === 1 && Array.isArray(d.movimientos)) {
       const base = dbVacia();
-      return { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes } };
+      const r = { ...base, ...d, ajustes: { ...base.ajustes, ...d.ajustes } };
+      for (const c of base.categorias) if (!r.categorias.some(x => x.id === c.id)) r.categorias.splice(r.categorias.length - 1, 0, c);
+      return r;
     }
   } catch (e) { /* datos dañados: se empieza de cero */ }
   return dbVacia();
@@ -132,7 +135,7 @@ function norm(s) {
     .replace(/[^a-z0-9&+]+/g, ' ').trim();
 }
 
-const RELLENO = new Set(['compra', 'compras', 'pago', 'pse', 'pos', 'cop', 'col', 'co', 'www', 'com', 'en', 'de', 'la', 'el', 'los', 'las', 'y', 'nu', 'tarjeta', 'debito', 'credito', 'internacional', 'nacional']);
+const RELLENO = new Set(['compra', 'compras', 'pago', 'pse', 'pos', 'cop', 'col', 'co', 'www', 'com', 'en', 'de', 'la', 'el', 'los', 'las', 'y', 'nu', 'tarjeta', 'debito', 'credito', 'internacional', 'nacional', 'enviaste', 'recibiste', 'envio', 'rides', 'dl', 'dlo', 'ks', 'bold', 'sa', 'sas']);
 // Nombre corto del comercio: sirve para agrupar y para recordar categorías.
 function clave(desc) {
   const t = norm(desc).split(' ').filter(w => w.length >= 2 && !/^\d+$/.test(w) && !RELLENO.has(w));
@@ -179,7 +182,7 @@ function resumen(ym, hastaDia) {
   if (hastaDia) ms = ms.filter(m => partes(m.fecha).d <= hastaDia);
   const gastos = ms.filter(m => m.tipo === 'gasto');
   const ingresosMov = sum(ms.filter(m => m.tipo === 'ingreso'));
-  const ingreso = ingresosMov || Number(db.ajustes.ingresoMensual) || 0;
+  const ingreso = Number(db.ajustes.ingresoMensual) || ingresosMov || 0;
   const gastado = sum(gastos);
   const porCat = {};
   for (const m of gastos) {
@@ -234,6 +237,9 @@ function consejos(ym) {
           return `bajar ${nombreCat(id).toLowerCase()} de ${f(v.total)} a ${f(Math.round((v.total - recorte) / 1000) * 1000)}`;
         });
         plan = ` Para ahorrar ${f(meta)} tendrías que ${partesPlan.join(', ')}.`;
+        const alcanza = gustos.reduce((s, [, v]) => s + Math.min(v.total * 0.6, falta * v.total / totG), 0);
+        const mayor = ordenCats[0];
+        if (alcanza < falta * 0.9 && mayor) plan += ` Con eso no alcanza: lo grande está en ${nombreCat(mayor[0]).toLowerCase()} (${f(mayor[1].total)}). Ahí es donde toca mirar primero.`;
       }
       L.push({
         nivel: queda < 0 ? 'alerta' : 'ojo',
@@ -301,6 +307,17 @@ function consejos(ym) {
       nivel: 'ojo',
       titulo: `Pediste ${dom.n} domicilios`,
       texto: `Sumaron ${f(dom.total)}, unos ${f(dom.total / dom.n)} cada uno. Si la mitad de esas veces cocinas o llevas almuerzo, te ahorras cerca de ${f(dom.total / 2)} al mes.`,
+    });
+  }
+
+  // 5b. Envíos a personas: suelen esconder comida, salidas o vacas con amigos
+  const env = r.porCat.envios;
+  if (env && env.total >= r.gastado * 0.2) {
+    const top = porComercio(r.gastos.filter(m => m.cat === 'envios')).slice(0, 3).map(x => `${x.k} (${f(x.total)})`);
+    L.push({
+      nivel: 'ojo',
+      titulo: `El ${pct(env.total / r.gastado)} de lo que gastaste fueron envíos a personas`,
+      texto: `Hiciste ${env.n} envíos por ${f(env.total)}. Los más grandes: ${top.join(', ')}. Toca cada uno en Movimientos y ponle para qué fue (comida, salidas, arriendo…): así ves en qué se va de verdad y la app lo recuerda para la próxima.`,
     });
   }
 
@@ -400,10 +417,12 @@ function textoParaClaude(ym) {
 const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 };
 const RE_ISO = /\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/;
 const RE_NUM = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/;
-const RE_TXT = /\b(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sept?|set|oct|nov|dic)[a-záéíóú]*\.?(?:\s*(?:de\s+|,\s*)?(20\d{2}))?(?![a-z])/i;
+const RE_TXT = /\b(\d{1,2})\s*(?:de\s+)?(ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|may(?:o)?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|sep(?:t(?:iembre)?)?|set(?:iembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)\.?(?:\s*(?:de\s+|,\s*)?(20\d{2}))?(?![a-záéíóúñ])/i;
 const RE_MONTO = /[-+]?\s?\$\s?-?\s?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?(?!\d)|[-+]?(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?(?![\d.])/g;
 const RE_SALTAR = /saldo|total|pago m[ií]nimo|cupo|fecha l[ií]mite|fecha de corte|fecha de pago|tasa|per[ií]odo|intereses? (?:corrientes|de mora)? ?(?:del|al) per|resumen|p[aá]gina|cuota de manejo exonerada/i;
-const RE_PAGO_TARJETA = /pago (?:de |a |recibido|tarjeta)|gracias por tu pago|abono a (?:la )?tarjeta|pago nu\b/i;
+const RE_PAGO_TARJETA = /pago (?:de |a )(?:la |tu )?tarjeta|pago recibido|gracias por tu pago|abono a (?:la )?tarjeta|pago nu\b/i;
+const RE_REEMBOLSO = /reembolso realizado|monto reembolsado|reembolso|reversi[oó]n/i;
+const MESES_RE = 'ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic';
 const RE_INGRESO = /recibiste|transferencia recibida|te enviaron|n[oó]mina|salario|sueldo|consignaci[oó]n|dep[oó]sito|abono\b|rendimientos?|devoluci[oó]n|reembolso/i;
 
 function valorMonto(txt) {
@@ -418,8 +437,14 @@ function valorMonto(txt) {
 }
 
 function anioDocumento(texto) {
+  // Primero el año que va junto a un mes ("NOV 2026"); si no hay, el más repetido entre años creíbles
+  // (así no confunde números de teléfono como "01 800 917 2000").
+  const actual = new Date().getFullYear();
+  const valido = y => y >= actual - 5 && y <= actual + 1;
+  const conMes = [...texto.matchAll(new RegExp('(?:' + MESES_RE + ')[a-záéíóú]*\\.?\\s+(?:de\\s+)?(20\\d{2})\\b', 'gi'))].map(m => Number(m[1])).filter(valido);
+  if (conMes.length) return conMes.sort((a, b) => conMes.filter(v => v === b).length - conMes.filter(v => v === a).length)[0];
   const conteo = {};
-  for (const m of texto.matchAll(/\b(20\d{2})\b/g)) conteo[m[1]] = (conteo[m[1]] || 0) + 1;
+  for (const m of texto.matchAll(/\b(20\d{2})\b/g)) if (valido(Number(m[1]))) conteo[m[1]] = (conteo[m[1]] || 0) + 1;
   const mejor = Object.entries(conteo).sort((a, b) => b[1] - a[1])[0];
   return mejor ? Number(mejor[0]) : new Date().getFullYear();
 }
@@ -444,7 +469,18 @@ function existentes() {
   return new Set(db.movimientos.map(m => `${m.fecha}|${m.monto}|${norm(m.desc)}`));
 }
 
+function limpiarDesc(desc) {
+  return desc.replace(/^compra en\s+/i, '').replace(/\s+con tarjeta d[eé]bito$/i, '').replace(/^pago a\s+/i, '').trim();
+}
+
 function leerTexto(texto) {
+  // Pie de página de Nu que a veces queda pegado a un movimiento.
+  texto = texto.replace(/Nu Colombia Compa[ñn][íi]a de Financiamiento S\.?A\.?/g, ' ')
+    .replace(new RegExp('(\\d{1,2} (?:' + MESES_RE + ')\\.?)(?=[A-Z])', 'gi'), '$1 ');
+  // Nombre del titular ("Hola, Omar Darío") para reconocer plata entre tus propias cuentas.
+  const hola = texto.match(/Hola,\s*([^\n]+)/);
+  const titular = hola ? norm(hola[1]) : '';
+  const modoCuenta = (texto.match(/\+\s?\$/g) || []).length >= 1 && (texto.match(/-\s?\$/g) || []).length >= 3;
   const anioDoc = anioDocumento(texto);
   const ya = existentes();
   const vistos = new Set();
@@ -468,7 +504,9 @@ function leerTexto(texto) {
     let tipo = 'gasto';
     let incluir = true;
     let nota = '';
-    if (RE_PAGO_TARJETA.test(desc)) { incluir = false; nota = 'Pago a la tarjeta'; tipo = 'ingreso'; }
+    // En la cuenta de ahorros cada valor trae su signo: lo que sale (-) es gasto y lo que entra (+) es ingreso.
+    if (modoCuenta) tipo = neg ? 'gasto' : 'ingreso';
+    else if (RE_PAGO_TARJETA.test(desc)) { incluir = false; nota = 'Pago a la tarjeta'; tipo = 'ingreso'; }
     else if (RE_INGRESO.test(desc) || neg) { tipo = 'ingreso'; if (neg) { incluir = false; nota = 'Parece un pago o devolución'; } }
 
     const k = `${fe.fecha}|${valor}|${norm(desc)}`;
@@ -476,17 +514,38 @@ function leerTexto(texto) {
     if (vistos.has(k)) continue;
     vistos.add(k);
 
-    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: tipo === 'gasto' ? categorizar(desc) : 'ingreso', incluir, nota, cambiada: false });
+    const envio = /^enviaste a\b/i.test(desc);
+    const recibo = /^recibiste de\b/i.test(desc);
+    if (titular && (envio || recibo) && norm(desc).includes(titular)) { incluir = false; nota = 'Entre tus propias cuentas'; }
+    else if (RE_REEMBOLSO.test(desc) && !neg) { tipo = 'ingreso'; nota = 'reembolso'; }
+    else if (recibo && incluir) nota = 'Si no es tu sueldo, no cuenta como ingreso';
+    desc = limpiarDesc(desc);
+    let c = 'ingreso';
+    if (tipo === 'gasto') { c = categorizar(desc); if (c === 'otros' && envio) c = 'envios'; }
+
+    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false });
   }
-  return filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Un reembolso anula el cobro del mismo valor que vino antes (Nu lo hace mucho con Uber).
+  const quitar = new Set();
+  filas.forEach((x, i) => {
+    if (x.nota !== 'reembolso') return;
+    quitar.add(i);
+    for (let j = i - 1; j >= 0; j--) {
+      const y = filas[j];
+      if (!quitar.has(j) && y.tipo === 'gasto' && y.monto === x.monto) { quitar.add(j); break; }
+    }
+  });
+  return filas.filter((_, i) => !quitar.has(i)).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
-async function pdfATexto(archivo) {
+async function pdfATexto(archivo, claveInicial) {
+  let intento = 0;
   const pdfjs = await import(PDFJS + 'pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
   const datos = new Uint8Array(await archivo.arrayBuffer());
   const tarea = pdfjs.getDocument({ data: datos });
   tarea.onPassword = (actualizar, razon) => {
+    if (claveInicial && intento++ === 0) return actualizar(claveInicial);
     const clave = prompt(razon === 2
       ? 'Esa clave no funcionó. Intenta de nuevo:'
       : 'Este extracto tiene clave. Escríbela (la que te indicó Nu en el correo del extracto):');
@@ -558,6 +617,7 @@ function vInicio() {
     html += `<p class="etiqueta">${queda >= 0 ? 'Te queda' : 'Te pasaste por'}</p>
       <p class="cifra ${queda < 0 ? 'neg' : ''}">${f(Math.abs(queda))}</p>
       <div class="fila"><span>Ingreso <b>${f(ing)}</b></span><span>Gastado <b>${f(r.gastado)}</b></span></div>
+      ${db.ajustes.ingresoMensual && r.ingresosMov ? `<p class="small muted" style="margin:8px 0 0">Además te entraron ${f(r.ingresosMov)} que no cuento como sueldo.</p>` : ''}
       <div class="barra" role="img" aria-label="Llevas gastado el ${Math.round(r.gastado / ing * 100)} por ciento de tu ingreso">
         <i class="${r.gastado > ing - meta ? 'excedido' : ''}" style="width:${ancho}%"></i>
         ${meta > 0 ? `<span class="marca" style="left:calc(${marca}% - 1px)" title="Límite para cumplir tu meta de ahorro"></span>` : ''}
@@ -723,7 +783,7 @@ function vAjustes() {
     <h2>Tu plata</h2>
     <label class="campo"><span>Cuánto ganas al mes</span>
       <input id="aj-ingreso" inputmode="numeric" class="monto-input" value="${a.ingresoMensual ? fmtN.format(a.ingresoMensual) : ''}" placeholder="0">
-      <div class="ayuda">Si registras tus ingresos como movimientos, uso esos en lugar de este valor.</div>
+      <div class="ayuda">Este es tu sueldo. La plata que te llegue aparte (regalos, plata de tu familia) se guarda, pero no cuenta como ingreso.</div>
     </label>
     <label class="campo"><span>Cuánto quieres ahorrar (porcentaje del ingreso)</span>
       <input id="aj-meta" type="number" min="0" max="80" step="1" value="${a.metaAhorro}">
