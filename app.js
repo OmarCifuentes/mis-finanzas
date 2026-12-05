@@ -188,6 +188,10 @@ function reglas() {
   return reglasCache;
 }
 function categorizar(desc) {
+  // Primero lo que tú corregiste, comparando el nombre corto del comercio (sin números de sucursal).
+  const k = clave(desc);
+  const propia = db.reglas.find(r => r.patron === k && r.cat !== 'ignorar' && db.categorias.some(c => c.id === r.cat));
+  if (propia) return propia.cat;
   const t = ` ${norm(desc)} `;
   for (const r of reglas()) {
     if (r.p.length <= 4 ? t.includes(` ${r.p} `) : t.includes(r.p)) return r.cat;
@@ -552,6 +556,7 @@ function leerTexto(texto) {
     desc = limpiarDesc(desc);
     let c = 'ingreso';
     if (tipo === 'gasto') { c = categorizar(desc); if (c === 'otros' && envio) c = 'envios'; }
+    if (incluir && esIgnorada(desc)) { incluir = false; nota = 'La desmarcaste antes'; }
 
     filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false });
   }
@@ -838,9 +843,9 @@ function vAjustes() {
 
   html += `<section class="card"><h2>Categorías que recuerdo</h2>`;
   if (db.reglas.length) {
-    html += db.reglas.map((r, i) => `<div class="regla"><span>«${esc(r.patron)}» → ${esc(nombreCat(r.cat))}</span><button type="button" data-acc="borrar-regla" data-i="${i}">Quitar</button></div>`).join('');
+    html += db.reglas.map((r, i) => `<div class="regla"><span>«${esc(r.patron)}» → ${esc(r.cat === 'ignorar' ? 'No guardar' : nombreCat(r.cat))}</span><button type="button" data-acc="borrar-regla" data-i="${i}">Quitar</button></div>`).join('');
   } else {
-    html += `<p class="small muted">Cuando corrijas la categoría de un comercio, la recuerdo aquí para la próxima.</p>`;
+    html += `<p class="small muted">Cuando corrijas la categoría de un comercio o desmarques algo al importar, lo recuerdo aquí para la próxima.</p>`;
   }
   html += `</section>`;
 
@@ -932,6 +937,13 @@ function abrirMovimiento(id) {
   });
   modal.showModal();
   if (!id) setTimeout(() => monto.focus(), 50);
+}
+
+// Comercios o personas que desmarcaste al importar: la próxima vez vienen desmarcados.
+function esIgnorada(desc) {
+  const t = ` ${norm(desc)} `;
+  const k = clave(desc);
+  return db.reglas.some(r => r.cat === 'ignorar' && r.patron && (r.patron === k || t.includes(` ${norm(r.patron)} `)));
 }
 
 function recordar(patron, c) {
@@ -1057,7 +1069,13 @@ vista.addEventListener('change', async e => {
   else if (t.id === 'aj-meta') { db.ajustes.metaAhorro = Math.max(0, Math.min(80, Math.round(Number(t.value) || 0))); guardar(); render(); toast('Meta guardada'); }
   else if (t.dataset.pres !== undefined) { cat(t.dataset.pres).presupuesto = Number(t.value.replace(/\D/g, '')) || 0; guardar(); toast('Tope guardado'); }
   else if (t.dataset.tipo !== undefined) { cat(t.dataset.tipo).tipo = t.value; guardar(); }
-  else if (t.dataset.imp !== undefined) { ui.preview[Number(t.dataset.imp)].incluir = t.checked; render(); }
+  else if (t.dataset.imp !== undefined) {
+    const x = ui.preview[Number(t.dataset.imp)];
+    x.incluir = t.checked;
+    if (!x.nota) x.desmarcada = !t.checked;
+    if (x.nota === 'La desmarcaste antes') x.remarcada = t.checked;
+    render();
+  }
   else if (t.dataset.impcat !== undefined) {
     const x = ui.preview[Number(t.dataset.impcat)];
     if (t.value === 'ingreso') { x.tipo = 'ingreso'; x.cat = 'ingreso'; }
@@ -1099,6 +1117,8 @@ function guardarImportados() {
   let n = 0;
   for (const x of ui.preview) {
     if (x.cambiada && x.tipo === 'gasto') recordar(clave(x.desc), x.cat);
+    if (x.desmarcada && !x.incluir) recordar(clave(x.desc), 'ignorar');
+    if (x.remarcada && x.incluir) db.reglas = db.reglas.filter(r => !(r.cat === 'ignorar' && r.patron === clave(x.desc)));
     if (!x.incluir) continue;
     db.movimientos.push({ id: nuevoId(), tipo: x.tipo, monto: x.monto, cat: x.tipo === 'gasto' ? x.cat : 'ingreso', desc: x.desc, fecha: x.fecha, origen: 'extracto', creado: Date.now() });
     n++;
