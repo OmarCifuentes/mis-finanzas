@@ -1,8 +1,8 @@
 'use strict';
 
 /* =========================================================
-   Mis finanzas — todo vive en este dispositivo (localStorage).
-   Nada se envía a ningún servidor.
+   Mis finanzas — los datos viven en este dispositivo (localStorage).
+   Si conectas tu GitHub, se guarda además una copia en tu depósito privado.
    ========================================================= */
 
 const KEY = 'misFinanzas.v1';
@@ -104,7 +104,10 @@ let db = cargar();
 let pidioPersistencia = false;
 
 function guardar() {
+  // Siempre más nueva que la versión que había, aunque el reloj de otro equipo vaya adelantado.
+  db.actualizado = Math.max(Date.now(), (db.actualizado || 0) + 1);
   localStorage.setItem(KEY, JSON.stringify(db));
+  programarSubida();
   reglasCache = null;
   if (!pidioPersistencia && navigator.storage && navigator.storage.persist) {
     pidioPersistencia = true;
@@ -162,7 +165,7 @@ function fechaCorta(fecha) {
 function nuevoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 function norm(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9&+]+/g, ' ').trim();
 }
 
@@ -857,9 +860,11 @@ function vAjustes() {
   }
   html += `</section>`;
 
+  html += tarjetaNube();
+
   html += `<section class="card">
     <h2>Tus datos</h2>
-    <p class="small">Todo se guarda solo en este celular. Si borras los datos del navegador o desinstalas la app, se pierde. Haz una copia de vez en cuando y guárdala en tu Drive o mándatela por WhatsApp.</p>
+    <p class="small">${nubeCfg() ? 'Tus datos están en este celular y en tu GitHub. Igual puedes hacer una copia en archivo cuando quieras.' : 'Todo se guarda solo en este celular. Si borras los datos del navegador o desinstalas la app, se pierde. Haz una copia de vez en cuando y guárdala en tu Drive o mándatela por WhatsApp.'}</p>
     <div class="acciones" style="justify-content:flex-start">
       <button type="button" class="btn" data-acc="exportar">Hacer copia</button>
       <label class="btn">Restaurar copia<input type="file" id="restaurar" hidden></label>
@@ -973,6 +978,12 @@ function entenderFrase(texto) {
   let desc = resto.join(' ').replace(/\b(con|de) (mi |mis )?(plata|dinero)\b.*$/, '').replace(/\b(me pagaron|me llego|me llegaron|recibi|me consignaron|me giraron|me dieron)\b/g, '').trim();
   const cat = tipo === 'gasto' ? categorizar(desc || n) : 'ingreso';
   if (!desc) desc = tipo === 'gasto' ? nombreCat(cat) : 'Ingreso';
+  else {
+    // Devuelve las tildes y la ñ que se quitaron para entender la frase ("pina" -> "piña").
+    const original = {};
+    for (const w of texto.toLowerCase().split(/[^a-z0-9\u00e0-\u00ff]+/)) if (w) original[w.normalize('NFD').replace(/[\u0300-\u036f]/g, '')] = w;
+    desc = desc.split(' ').map(w => original[w] || w).join(' ');
+  }
   desc = desc.charAt(0).toUpperCase() + desc.slice(1);
   return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena };
 }
@@ -1162,6 +1173,218 @@ function cargarEjemplo() {
   guardar();
 }
 
+/* ---------------- Copia en tu GitHub (depósito privado) ---------------- */
+// La llave se guarda aparte de tus datos: nunca sale en una copia ni se sube a GitHub.
+
+const KEY_NUBE = 'misFinanzas.sync';
+const REPO_DATOS = 'mis-finanzas-datos';
+const ARCHIVO_NUBE = 'datos.json';
+
+function nubeCfg() { try { return JSON.parse(localStorage.getItem(KEY_NUBE)) || null; } catch { return null; } }
+function nubeCambiar(cambios) {
+  const c = nubeCfg();
+  if (!c) return null; // si te desconectaste mientras subía, no se vuelve a conectar
+  const n = { ...c, ...cambios };
+  localStorage.setItem(KEY_NUBE, JSON.stringify(n));
+  return n;
+}
+
+function gh(token, ruta, opciones = {}) {
+  const headers = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (opciones.body) headers['Content-Type'] = 'application/json';
+  return fetch('https://api.github.com' + ruta, { ...opciones, headers, cache: 'no-store' });
+}
+
+function aBase64(txt) {
+  const b = new TextEncoder().encode(txt);
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function deBase64(b64) {
+  const s = atob(String(b64).replace(/\s/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(s, ch => ch.charCodeAt(0)));
+}
+
+async function errorNube(r) {
+  let detalle = '';
+  try { detalle = (await r.json()).message || ''; } catch { /* sin detalle */ }
+  if (r.status === 401) return new Error('La llave no sirve: está mal copiada, la borraste o ya venció. Crea una nueva y vuelve a conectar.');
+  if (r.status === 403 && /rate limit/i.test(detalle)) return new Error('GitHub pidió esperar un rato. Intenta en unos minutos.');
+  if (r.status === 403) return new Error('La llave no tiene permiso de escribir. Al crearla, en «Repository permissions», pon «Contents» en «Read and write».');
+  if (r.status === 404) return new Error(`La llave no tiene acceso al depósito ${REPO_DATOS}. Al crearla, en «Repository access», elige «Only select repositories» y marca ${REPO_DATOS}.`);
+  return new Error(`GitHub respondió con un error (${r.status}). Intenta de nuevo más tarde.`);
+}
+
+function mensajeNube(e) {
+  return e instanceof TypeError ? 'Sin conexión. Se sube sola cuando vuelvas a tener internet.' : (e && e.message) || 'Algo falló.';
+}
+
+function datosValidos(d) { return d && d.version === 1 && Array.isArray(d.movimientos); }
+
+async function bajarNube(cfg) {
+  const r = await gh(cfg.token, `/repos/${cfg.repo}/contents/${ARCHIVO_NUBE}`);
+  if (r.status === 404) return { sha: null, datos: null };
+  if (!r.ok) throw await errorNube(r);
+  const j = await r.json();
+  let contenido = j.content;
+  if (!contenido && j.git_url) { // archivos de más de 1 MB
+    const b = await fetch(j.git_url, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!b.ok) throw await errorNube(b);
+    contenido = (await b.json()).content;
+  }
+  const datos = JSON.parse(deBase64(contenido));
+  return { sha: j.sha, datos: datosValidos(datos) ? datos : null };
+}
+
+let subiendo = null, otraSubida = false, tSubida = null;
+
+function programarSubida() {
+  if (!nubeCfg()) return;
+  clearTimeout(tSubida);
+  tSubida = setTimeout(() => { tSubida = null; subirNube(); }, 1500);
+}
+
+async function subirNube() {
+  if (!nubeCfg()) return;
+  if (subiendo) { otraSubida = true; return subiendo; }
+  subiendo = (async () => {
+    try {
+      for (let intento = 0; intento < 3; intento++) {
+        const cfg = nubeCfg(); if (!cfg) return;
+        const marca = db.actualizado || 0;
+        const body = { message: 'Datos ' + new Date().toLocaleString('sv-SE').slice(0, 16), content: aBase64(JSON.stringify(db)) };
+        if (cfg.sha) body.sha = cfg.sha;
+        const r = await gh(cfg.token, `/repos/${cfg.repo}/contents/${ARCHIVO_NUBE}`, { method: 'PUT', body: JSON.stringify(body) });
+        if (r.ok) {
+          const j = await r.json();
+          nubeCambiar({ sha: j.content.sha, subido: marca, ultima: Date.now(), error: '' });
+          return;
+        }
+        if (r.status === 409 || r.status === 422) {
+          // Alguien cambió la copia en GitHub: se queda la versión más nueva.
+          const remoto = await bajarNube(cfg);
+          nubeCambiar({ sha: remoto.sha });
+          if (remoto.datos && (remoto.datos.actualizado || 0) > marca) { adoptar(remoto.datos); return; }
+          continue;
+        }
+        throw await errorNube(r);
+      }
+      throw new Error('No pude guardar la copia en GitHub. Intenta de nuevo.');
+    } catch (e) {
+      nubeCambiar({ error: mensajeNube(e) });
+    }
+  })();
+  try { await subiendo; } finally { subiendo = null; }
+  if (ui.vista === 'ajustes' && !modal.open) render();
+  if (otraSubida) { otraSubida = false; return subirNube(); }
+}
+
+function adoptar(datos) {
+  if (!datosValidos(datos)) return;
+  const antes = localStorage.getItem(KEY);
+  if (antes) localStorage.setItem(KEY + '.antes', antes); // por si acaso, la versión anterior de este celular
+  localStorage.setItem(KEY, JSON.stringify(datos));
+  db = cargar(); reglasCache = null; ui.ultimo = null;
+  nubeCambiar({ subido: db.actualizado || 0, ultima: Date.now(), error: '' });
+  if (!modal.open) render();
+  toast('Se cargaron cambios de tu GitHub');
+}
+
+let revisando = false, ultimaRevision = 0;
+
+async function revisarNube(manual) {
+  const cfg = nubeCfg();
+  if (!cfg || revisando) return;
+  if (!manual && Date.now() - ultimaRevision < 15000) return;
+  revisando = true; ultimaRevision = Date.now();
+  try {
+    if (tSubida) { clearTimeout(tSubida); tSubida = null; }
+    if (subiendo) await subiendo;
+    const remoto = await bajarNube(cfg);
+    if (!nubeCfg()) return;
+    const local = db.actualizado || 0, nube = remoto.datos ? remoto.datos.actualizado || 0 : -1;
+    if (nube > local) adoptar(remoto.datos);
+    else if (nube < local) { nubeCambiar({ sha: remoto.sha }); await subirNube(); }
+    else nubeCambiar({ sha: remoto.sha, ultima: Date.now(), error: '' });
+    if (manual) toast(nubeCfg()?.error ? 'No se pudo sincronizar' : 'Todo al día');
+  } catch (e) {
+    nubeCambiar({ error: mensajeNube(e) });
+    if (manual) alert(mensajeNube(e));
+  } finally {
+    revisando = false;
+    if (ui.vista === 'ajustes' && !modal.open) render();
+  }
+}
+
+async function conectarNube(token) {
+  token = (token || '').trim();
+  if (!token) { alert('Pega primero la llave de acceso que creaste en GitHub.'); return; }
+  toast('Conectando…');
+  try {
+    const u = await gh(token, '/user');
+    if (!u.ok) throw await errorNube(u);
+    const login = (await u.json()).login;
+    const rp = await gh(token, `/repos/${login}/${REPO_DATOS}`);
+    if (!rp.ok) throw await errorNube(rp);
+    const repo = (await rp.json()).full_name;
+    const cfg = { token, repo, sha: null, subido: 0, ultima: 0, error: '' };
+    const remoto = await bajarNube(cfg);
+    localStorage.setItem(KEY_NUBE, JSON.stringify({ ...cfg, sha: remoto.sha }));
+    if (remoto.datos && remoto.datos.movimientos.length) {
+      const aqui = db.movimientos.length;
+      const traer = !aqui || confirm(`En tu GitHub ya hay una copia con ${remoto.datos.movimientos.length} movimientos, y en este celular tienes ${aqui}.\n\nAceptar: traer la copia de GitHub a este celular.\nCancelar: subir lo de este celular a GitHub.`);
+      if (traer) { adoptar(remoto.datos); return; }
+    }
+    guardar(); // marca la hora y sube lo de este celular
+    clearTimeout(tSubida); tSubida = null;
+    await subirNube();
+    const fin = nubeCfg();
+    if (fin && fin.error) alert(fin.error);
+    else toast('Listo: tus datos quedaron en tu GitHub');
+  } catch (e) {
+    alert(mensajeNube(e));
+  }
+  render();
+}
+
+function desconectarNube() {
+  if (!confirm('Este celular deja de guardar la copia en GitHub. Tus datos siguen aquí y la copia que ya está en GitHub no se borra. ¿Seguir?')) return;
+  clearTimeout(tSubida); tSubida = null;
+  localStorage.removeItem(KEY_NUBE);
+  render(); toast('Desconectado');
+}
+
+function cuandoFue(ms) {
+  if (!ms) return 'todavía no';
+  const min = Math.round((Date.now() - ms) / 60000);
+  if (min < 1) return 'hace un momento';
+  if (min < 60) return `hace ${min} min`;
+  return new Date(ms).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+function tarjetaNube() {
+  const cfg = nubeCfg();
+  if (!cfg) return `<section class="card">
+    <h2>Copia en tu GitHub</h2>
+    <p class="small">Conecta tu GitHub y la app guarda sola una copia de tus datos en tu depósito privado <b>${REPO_DATOS}</b> cada vez que anotas algo. Así no se pierden si cambias de celular.</p>
+    <form data-form="nube" class="rapido-fila" autocomplete="off">
+      <input type="password" name="llave" placeholder="github_pat_…" aria-label="Llave de acceso de GitHub" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn primario">Conectar</button>
+    </form>
+    <p class="small muted" style="margin-top:8px">Pega la llave solo aquí. Nunca la mandes por chat ni la compartas.</p>
+  </section>`;
+  return `<section class="card">
+    <h2>Copia en tu GitHub</h2>
+    <p class="small">Conectado a <b>${esc(cfg.repo)}</b>. Última copia: ${esc(cuandoFue(cfg.ultima))}.</p>
+    ${cfg.error ? `<p class="nota alerta">${esc(cfg.error)}</p>` : ''}
+    <div class="acciones" style="justify-content:flex-start">
+      <button type="button" class="btn" data-acc="sincronizar">Sincronizar ahora</button>
+      <button type="button" class="btn" data-acc="desconectar-nube">Desconectar</button>
+    </div>
+  </section>`;
+}
+
 /* ---------------- Render y eventos ---------------- */
 
 const TITULOS = { inicio: 'Mis finanzas', movimientos: 'Movimientos', importar: 'Extracto', consejos: 'Consejos', ajustes: 'Ajustes' };
@@ -1185,6 +1408,7 @@ function irA(hash) {
 
 window.addEventListener('hashchange', () => irA(location.hash));
 vista.addEventListener('submit', e => {
+  if (e.target.dataset.form === 'nube') { e.preventDefault(); conectarNube(e.target.elements.llave.value); return; }
   if (e.target.dataset.form !== 'rapido') return;
   e.preventDefault();
   anotarFrase(e.target.elements.frase.value);
@@ -1222,6 +1446,8 @@ vista.addEventListener('click', async e => {
     }
   }
   else if (acc === 'sugerir-topes') sugerirTopes();
+  else if (acc === 'sincronizar') revisarNube(true);
+  else if (acc === 'desconectar-nube') desconectarNube();
 });
 
 vista.addEventListener('input', e => {
@@ -1354,7 +1580,7 @@ async function restaurar(archivo) {
     if (!d || d.version !== 1 || !Array.isArray(d.movimientos)) throw new Error('formato');
     if (!confirm(`La copia tiene ${d.movimientos.length} movimientos. Va a reemplazar lo que tienes ahora en este celular. ¿Seguir?`)) return;
     localStorage.setItem(KEY, JSON.stringify(d));
-    db = cargar(); reglasCache = null; render(); toast('Copia restaurada');
+    db = cargar(); reglasCache = null; guardar(); render(); toast('Copia restaurada');
   } catch {
     alert('Ese archivo no es una copia de Mis finanzas.');
   }
@@ -1368,6 +1594,13 @@ irA(location.hash);
   const compartido = p.get('texto') || p.get('titulo');
   if (compartido) { history.replaceState(null, '', location.pathname + '#inicio'); ui.vista = 'inicio'; anotarFrase(compartido); }
 }
+
+revisarNube();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') revisarNube();
+  else if (tSubida) { clearTimeout(tSubida); tSubida = null; subirNube(); }
+});
+window.addEventListener('online', () => revisarNube());
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

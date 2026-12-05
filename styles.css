@@ -269,7 +269,7 @@ p:last-child { margin-bottom: 0; }
 .total-filtro { font-size: .9rem; color: var(--muted); margin: 0 4px 6px; }
 
 /* Formularios */
-input[type="text"], input[type="search"], input[type="date"], input[type="number"], input:not([type]), select, textarea {
+input[type="text"], input[type="password"], input[type="search"], input[type="date"], input[type="number"], input:not([type]), select, textarea {
   width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
