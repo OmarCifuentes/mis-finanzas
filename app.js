@@ -48,12 +48,12 @@ const PALABRAS = {
   suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva', 'pagseguro', 'google', 'minecraft', 'tinder', 'gotinder', 'free fire', 'garena', 'roblox', 'diamantes', 'juego', 'juegos'],
   transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus', 'pasaje', 'pasajes', 'moto', 'mototaxi', 'buseta', 'transmetro', 'colectivo'],
   mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio', 'sto', 'sao', 'urban fresh', 'urban fr', 'tienda'],
-  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta', 'perro', 'perros', 'perro caliente', 'perros calientes', 'hamburguesa', 'salchipapa', 'comida', 'onces', 'mecato', 'desayuno', 'cena', 'jugo', 'gaseosa', 'tinto', 'pandebono', 'bunuelo'],
+  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta', 'perro', 'perros', 'perro caliente', 'perros calientes', 'hamburguesa', 'salchipapa', 'comida', 'onces', 'mecato', 'desayuno', 'cena', 'jugo', 'gaseosa', 'tinto', 'pandebono', 'bunuelo', 'fresas', 'fresas con crema', 'postre', 'salpicon'],
   salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba', 'multiplex', 'pola', 'polas', 'guaro', 'trago', 'tragos', 'salida'],
   servicios: ['claro', 'movistar', 'tigo', 'wom', 'etb', 'enel', 'codensa', 'vanti', 'acueducto', 'epm', 'internet', 'une', 'recarga', 'gases del caribe', 'air e', 'triple a', 'datos', 'luz', 'agua', 'gas', 'celular'],
   compras: ['amazon', 'mercadolibre', 'mercado libre', 'mercado pago', 'falabella', 'zara', 'h&m', 'koaj', 'arturo calle', 'shein', 'temu', 'aliexpress', 'adidas', 'nike', 'studio f', 'pull&bear', 'bershka', 'ktronix', 'homecenter', 'homencenter', 'tennis', 'americanino', 'totto', 'panamericana', 'miniso', 'flamingo', 'dollarcity', 'ropa', 'zapatos', 'tenis', 'camisa', 'pantalon', 'regalo', 'regalos'],
   salud: ['drogueria', 'farmacia', 'cruz verde', 'farmatodo', 'cafam', 'eps', 'medic', 'odont', 'optica', 'laboratorio', 'smart fit', 'smartfit', 'bodytech', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'spa', 'remedio', 'remedios', 'medicina', 'medicinas', 'pastillas'],
-  envios: ['vaca', 'le pase', 'le envie', 'le mande', 'le preste', 'prestamo'],
+  envios: ['vaca', 'le pase', 'le envie', 'le mande', 'le preste', 'prestamo', 'a mi mama', 'a mi madre', 'a mi papa', 'a mi padre'],
 };
 
 const NIVELES = {
@@ -953,7 +953,8 @@ function entenderFrase(texto) {
     while (j < toks.length && nums[j] && !usados.has(j)) {
       let v = valorNum(nums[j]); grupo.push(j);
       if (MILLON.has(toks[j + 1])) { v *= 1e6; grupo.push(j + 1); j += 2; }
-      else if (MIL.has(toks[j + 1])) { v *= 1000; grupo.push(j + 1); j += 2; }
+      // "48.275 mil" ya viene en pesos: el "mil" sobra y no se vuelve a multiplicar.
+      else if (MIL.has(toks[j + 1])) { if (!/^\d{1,3}([.,]\d{3})+$/.test(nums[j])) v *= 1000; grupo.push(j + 1); j += 2; }
       else j += 1;
       total += v;
       if (toks[j] === 'y' && nums[j + 1]) { grupo.push(j); j++; }
@@ -982,6 +983,11 @@ function anotarFrase(texto) {
   const r = entenderFrase(texto);
   if (r.error) { ui.ultimo = { error: r.error, texto }; render(); return; }
   if (r.ajena) { ui.ultimo = { error: `No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`, texto }; render(); return; }
+  // Un valor raro (más del doble de lo que ganas, o más de 2 millones) se confirma antes de guardarlo.
+  const tope = Math.max(2000000, 2 * (Number(db.ajustes.ingresoMensual) || 0));
+  if (r.monto > tope && !confirm(`Entendí ${f(r.monto)} en «${r.desc}». ¿Es correcto?`)) {
+    ui.ultimo = { error: `No lo anoté. Escríbelo de nuevo, por ejemplo «48.275 en minecraft».`, texto }; render(); return;
+  }
   const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
   db.movimientos.push(m);
   guardar();
