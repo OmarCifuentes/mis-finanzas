@@ -760,9 +760,9 @@ function vImportar() {
       <h2>Sube tu extracto de Nu</h2>
       <p class="small">Descarga el extracto del mes en PDF desde la app de Nu y súbelo aquí. Lo leo en este celular: el archivo no se envía a ningún lado.</p>
       <label class="subir">
-        <input type="file" id="archivo" accept="application/pdf,.pdf,.txt,.csv">
+        <input type="file" id="archivo">
         <strong>Elegir extracto</strong>
-        <span class="small muted">PDF, o un archivo de texto o CSV</span>
+        <span class="small muted">PDF del extracto, o tu archivo de copia</span>
       </label>
     </section>
     <section class="card">
@@ -862,7 +862,7 @@ function vAjustes() {
     <p class="small">Todo se guarda solo en este celular. Si borras los datos del navegador o desinstalas la app, se pierde. Haz una copia de vez en cuando y guárdala en tu Drive o mándatela por WhatsApp.</p>
     <div class="acciones" style="justify-content:flex-start">
       <button type="button" class="btn" data-acc="exportar">Hacer copia</button>
-      <label class="btn">Restaurar copia<input type="file" id="restaurar" accept="application/json,.json" hidden></label>
+      <label class="btn">Restaurar copia<input type="file" id="restaurar" hidden></label>
     </div>
     <div class="acciones" style="justify-content:flex-start;margin-top:14px">
       <button type="button" class="btn peligro" data-acc="borrar-todo">Borrar todo</button>
@@ -1259,7 +1259,13 @@ vista.addEventListener('change', async e => {
 async function leerArchivo(archivo) {
   toast('Leyendo el extracto…');
   try {
-    const esPdf = archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name);
+    // Se reconoce por el contenido: algunos celulares no dicen bien de qué tipo es el archivo.
+    const cabeza = new Uint8Array(await archivo.slice(0, 5).arrayBuffer());
+    const esPdf = String.fromCharCode(...cabeza) === '%PDF-' || /\.pdf$/i.test(archivo.name);
+    if (!esPdf) {
+      const t = await archivo.text();
+      if (/^\s*\{/.test(t) && /"movimientos"/.test(t)) { await restaurar(archivo); return; }
+    }
     const texto = esPdf ? await pdfATexto(archivo) : await archivo.text();
     procesarTexto(texto);
   } catch (err) {
