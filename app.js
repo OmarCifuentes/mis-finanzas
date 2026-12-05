@@ -45,14 +45,15 @@ const PLAN = {
 // Palabras para clasificar solo. Las de 4 letras o menos tienen que aparecer como palabra completa.
 const PALABRAS = {
   domicilios: ['rappi', 'ifood', 'didi food', 'uber eats', 'domicilio', 'domicilios', 'merqueo'],
-  suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva', 'pagseguro', 'google', 'minecraft', 'tinder', 'gotinder', 'free fire', 'garena', 'roblox'],
-  transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus'],
-  mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio', 'sto', 'sao', 'urban fresh', 'urban fr', 'ara'],
-  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta'],
-  salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba', 'multiplex'],
-  servicios: ['claro', 'movistar', 'tigo', 'wom', 'etb', 'enel', 'codensa', 'vanti', 'acueducto', 'epm', 'internet', 'une', 'recarga', 'gases del caribe', 'air e', 'triple a'],
-  compras: ['amazon', 'mercadolibre', 'mercado libre', 'mercado pago', 'falabella', 'zara', 'h&m', 'koaj', 'arturo calle', 'shein', 'temu', 'aliexpress', 'adidas', 'nike', 'studio f', 'pull&bear', 'bershka', 'ktronix', 'homecenter', 'homencenter', 'tennis', 'americanino', 'totto', 'panamericana', 'miniso', 'flamingo', 'dollarcity'],
-  salud: ['drogueria', 'farmacia', 'cruz verde', 'farmatodo', 'cafam', 'eps', 'medic', 'odont', 'optica', 'laboratorio', 'smart fit', 'smartfit', 'bodytech', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'spa'],
+  suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva', 'pagseguro', 'google', 'minecraft', 'tinder', 'gotinder', 'free fire', 'garena', 'roblox', 'diamantes', 'juego', 'juegos'],
+  transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus', 'pasaje', 'pasajes', 'moto', 'mototaxi', 'buseta', 'transmetro', 'colectivo'],
+  mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio', 'sto', 'sao', 'urban fresh', 'urban fr', 'tienda'],
+  comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta', 'perro', 'perros', 'perro caliente', 'perros calientes', 'hamburguesa', 'salchipapa', 'comida', 'onces', 'mecato', 'desayuno', 'cena', 'jugo', 'gaseosa', 'tinto', 'pandebono', 'bunuelo'],
+  salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba', 'multiplex', 'pola', 'polas', 'guaro', 'trago', 'tragos', 'salida'],
+  servicios: ['claro', 'movistar', 'tigo', 'wom', 'etb', 'enel', 'codensa', 'vanti', 'acueducto', 'epm', 'internet', 'une', 'recarga', 'gases del caribe', 'air e', 'triple a', 'datos', 'luz', 'agua', 'gas', 'celular'],
+  compras: ['amazon', 'mercadolibre', 'mercado libre', 'mercado pago', 'falabella', 'zara', 'h&m', 'koaj', 'arturo calle', 'shein', 'temu', 'aliexpress', 'adidas', 'nike', 'studio f', 'pull&bear', 'bershka', 'ktronix', 'homecenter', 'homencenter', 'tennis', 'americanino', 'totto', 'panamericana', 'miniso', 'flamingo', 'dollarcity', 'ropa', 'zapatos', 'tenis', 'camisa', 'pantalon', 'regalo', 'regalos'],
+  salud: ['drogueria', 'farmacia', 'cruz verde', 'farmatodo', 'cafam', 'eps', 'medic', 'odont', 'optica', 'laboratorio', 'smart fit', 'smartfit', 'bodytech', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'spa', 'remedio', 'remedios', 'medicina', 'medicinas', 'pastillas'],
+  envios: ['vaca', 'le pase', 'le envie', 'le mande', 'le preste', 'prestamo'],
 };
 
 const NIVELES = {
@@ -517,6 +518,8 @@ function leerTexto(texto) {
   const modoCuenta = (texto.match(/\+\s?\$/g) || []).length >= 1 && (texto.match(/-\s?\$/g) || []).length >= 3;
   const anioDoc = anioDocumento(texto);
   const ya = existentes();
+  const aMano = db.movimientos.filter(m => m.origen !== 'extracto' && m.origen !== 'ejemplo' && m.tipo === 'gasto');
+  const emparejados = new Set();
   const vistos = new Set();
   const filas = [];
   for (const bruta of texto.split(/\r?\n/)) {
@@ -545,6 +548,11 @@ function leerTexto(texto) {
 
     const k = `${fe.fecha}|${valor}|${norm(desc)}`;
     if (ya.has(k)) { incluir = false; nota = 'Ya lo tenías guardado'; }
+    else if (incluir) {
+      const dias = x => new Date(x + 'T12:00').getTime() / 864e5;
+      const par = aMano.find(m => !emparejados.has(m.id) && m.monto === valor && Math.abs(dias(m.fecha) - dias(fe.fecha)) <= 3);
+      if (par && (modoCuenta ? neg : true)) { emparejados.add(par.id); incluir = false; nota = 'Ya lo anotaste a mano'; }
+    }
     if (vistos.has(k)) continue;
     vistos.add(k);
 
@@ -627,7 +635,7 @@ function vInicio() {
   const actual = esMesActual(ui.mes);
   const dias = diasEnMes(ui.mes);
   const diaHoy = partes(hoy()).d;
-  let html = avisoEjemplo() + mesNav();
+  let html = avisoEjemplo() + cajaRapida() + mesNav();
 
   if (!db.movimientos.length) {
     return html + `<div class="card vacio">
@@ -869,6 +877,160 @@ function sugerenciaTopes() {
   return `<div class="acciones"><button type="button" class="btn" data-acc="sugerir-topes">Sugerirme topes según lo que gano</button></div>`;
 }
 
+/* ---------------- Anotar con una frase ---------------- */
+
+const NUMEROS = {
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
+  veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50,
+  sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200,
+  trescientos: 300, trescientas: 300, cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500,
+  seiscientos: 600, seiscientas: 600, setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800,
+  novecientos: 900, novecientas: 900,
+};
+const MIL = new Set(['mil', 'luca', 'lucas', 'k']);
+const MILLON = new Set(['millon', 'millones', 'palo', 'palos']);
+const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+const RELLENO_FRASE = new Set(['hoy', 'ayer', 'antier', 'anteayer', 'gaste', 'pague', 'compre', 'me', 'se', 'fueron', 'fue', 'en', 'de', 'del', 'por', 'con', 'mi', 'plata', 'dinero', 'pesos', 'peso', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'y', 'para', 'que', 'lo', 'le', 'eso', 'esto', 'anote', 'anota', 'gasto', 'como', 'mas', 'o', 'menos', 'a', 'al', 'pagaron', 'llego', 'llegaron', 'recibi', 'consignaron', 'giraron', 'dieron', 'gane', 'cobre', 'pase', 'envie', 'mande']);
+const RE_FRASE_INGRESO = /\b(me pagaron|me llego|me llegaron|recibi|me consignaron|me giraron|me dieron|gane|cobre|ingreso)\b/;
+const RE_FRASE_AJENA = /\b(plata|dinero) de (mi |mis )?(papa|mama|papas|familia)\b|\bcon lo que me dio (mi )?(papa|mama)\b/;
+
+function fechaMenos(dias) { const d = new Date(); d.setDate(d.getDate() - dias); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+function entenderFrase(texto) {
+  const n = norm(texto).replace(/(\d)\s*k\b/g, '$1 k').replace(/\$/g, '');
+  // Conserva puntos de miles ("26.000") antes de que norm los quite.
+  const crudo = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\$/g, '').replace(/(\d)\s*k\b/g, '$1 k');
+  const toks = crudo.replace(/[^a-z0-9.,&+ ]+/g, ' ').split(/\s+/).filter(Boolean).map(t => t.replace(/^[.,]+|[.,]+$/g, ''));
+  const usados = new Set();
+
+  // Palabras de números a cifras: "treinta y cinco" -> 35
+  const vals = toks.map(t => (t in NUMEROS ? NUMEROS[t] : null));
+  const nums = toks.map(t => (/^\d+(?:[.,]\d+)*$/.test(t) ? t : null));
+  for (let i = 0; i < toks.length; i++) {
+    if (vals[i] === null) continue;
+    let suma = vals[i], j = i + 1;
+    while (j < toks.length && (vals[j] !== null || (toks[j] === 'y' && vals[j + 1] !== null && vals[j + 1] < 10))) { if (vals[j] !== null) suma += vals[j]; j++; }
+    nums[i] = String(suma);
+    for (let k = i + 1; k < j; k++) { nums[k] = null; vals[k] = null; toks[k] = ''; usados.add(k); }
+    i = j - 1;
+  }
+  // Quita las palabras ya unidas ("y cinco") para que "mil" quede justo después de la cifra.
+  for (let i = toks.length - 1; i >= 0; i--) if (toks[i] === '') { toks.splice(i, 1); nums.splice(i, 1); }
+  usados.clear();
+  const valorNum = t => {
+    if (/^\d{1,3}(\.\d{3})+$/.test(t) || /^\d{1,3}(,\d{3})+$/.test(t)) return Number(t.replace(/[.,]/g, ''));
+    return Number(t.replace(',', '.'));
+  };
+
+  // Fecha
+  let fecha = hoy();
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === 'ayer') { fecha = fechaMenos(1); usados.add(i); }
+    else if (t === 'antier' || t === 'anteayer') { fecha = fechaMenos(2); usados.add(i); }
+    else if (DIAS.includes(t) && /^(el|este|el pasado)$/.test(toks[i - 1] || '')) {
+      const atras = (new Date().getDay() - DIAS.indexOf(t) + 7) % 7;
+      fecha = fechaMenos(atras); usados.add(i); usados.add(i - 1);
+    } else if (t === 'el' && nums[i + 1] && Number(nums[i + 1]) >= 1 && Number(nums[i + 1]) <= 31 && !MIL.has(toks[i + 2]) && !MILLON.has(toks[i + 2])) {
+      const d = Number(nums[i + 1]);
+      let ym = mesDe(hoy());
+      const mesTok = toks[i + 2] === 'de' ? toks[i + 3] : '';
+      const mesN = mesTok ? MESES[mesTok.slice(0, 3)] : 0;
+      if (mesN) { ym = `${ym.slice(0, 4)}-${String(mesN).padStart(2, '0')}`; usados.add(i + 2); usados.add(i + 3); }
+      let f = `${ym}-${String(d).padStart(2, '0')}`;
+      if (f > hoy()) f = `${mesMover(ym, mesN ? -12 : -1)}-${String(d).padStart(2, '0')}`;
+      fecha = f; usados.add(i); usados.add(i + 1); nums[i + 1] = null;
+    }
+  }
+
+  // Valor: el grupo de cifras más grande ("2 perros por 26 mil" -> 26.000)
+  let mejor = null;
+  for (let i = 0; i < toks.length; i++) {
+    if (!nums[i] || usados.has(i)) continue;
+    let total = 0, j = i, grupo = [];
+    while (j < toks.length && nums[j] && !usados.has(j)) {
+      let v = valorNum(nums[j]); grupo.push(j);
+      if (MILLON.has(toks[j + 1])) { v *= 1e6; grupo.push(j + 1); j += 2; }
+      else if (MIL.has(toks[j + 1])) { v *= 1000; grupo.push(j + 1); j += 2; }
+      else j += 1;
+      total += v;
+      if (toks[j] === 'y' && nums[j + 1]) { grupo.push(j); j++; }
+    }
+    if (!mejor || total > mejor.total) mejor = { total, grupo };
+    i = j - 1;
+  }
+  if (!mejor || mejor.total < 50) return { error: 'No entendí el valor. Escribe algo como «26 mil en perros».' };
+  mejor.grupo.forEach(i => usados.add(i));
+
+  const tipo = RE_FRASE_INGRESO.test(n) ? 'ingreso' : 'gasto';
+  const ajena = RE_FRASE_AJENA.test(n);
+  let resto = toks.filter((t, i) => t && !usados.has(i));
+  while (resto.length && RELLENO_FRASE.has(resto[0])) resto.shift();
+  while (resto.length && RELLENO_FRASE.has(resto[resto.length - 1])) resto.pop();
+  let desc = resto.join(' ').replace(/\b(con|de) (mi |mis )?(plata|dinero)\b.*$/, '').replace(/\b(me pagaron|me llego|me llegaron|recibi|me consignaron|me giraron|me dieron)\b/g, '').trim();
+  const cat = tipo === 'gasto' ? categorizar(desc || n) : 'ingreso';
+  if (!desc) desc = tipo === 'gasto' ? nombreCat(cat) : 'Ingreso';
+  desc = desc.charAt(0).toUpperCase() + desc.slice(1);
+  return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena };
+}
+
+function anotarFrase(texto) {
+  texto = String(texto || '').trim();
+  if (!texto) return;
+  const r = entenderFrase(texto);
+  if (r.error) { ui.ultimo = { error: r.error, texto }; render(); return; }
+  if (r.ajena) { ui.ultimo = { error: `No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`, texto }; render(); return; }
+  const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
+  db.movimientos.push(m);
+  guardar();
+  ui.mes = mesDe(m.fecha);
+  ui.ultimo = { id: m.id };
+  if (ui.vista !== 'inicio') location.hash = '#inicio';
+  render();
+}
+
+function tarjetaUltimo() {
+  const u = ui.ultimo;
+  if (!u) return '';
+  if (u.error) return `<div class="nota ojo rapido-res">${esc(u.error)}</div>`;
+  const m = db.movimientos.find(x => x.id === u.id);
+  if (!m) return '';
+  const cuando = m.fecha === hoy() ? 'hoy' : m.fecha === fechaMenos(1) ? 'ayer' : fechaCorta(m.fecha);
+  return `<div class="nota bien rapido-res">
+    <span>Anoté <b>${f(m.monto)}</b> ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando}</span>
+    <span class="rapido-acc"><button type="button" class="btn" data-acc="editar" data-id="${esc(m.id)}">Cambiar</button><button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>
+  </div>`;
+}
+
+const Reconocer = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function cajaRapida() {
+  return `<form class="card rapido" data-form="rapido" autocomplete="off">
+    <label for="frase" class="rapido-titulo">¿Qué gastaste?</label>
+    <div class="rapido-fila">
+      <input id="frase" name="frase" enterkeyhint="send" placeholder="Ej.: 26 mil en perros">
+      ${Reconocer ? `<button type="button" class="mic" data-acc="dictar" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
+      <button type="submit" class="btn primario">Anotar</button>
+    </div>
+    ${tarjetaUltimo()}
+  </form>`;
+}
+
+function dictar(boton) {
+  const rec = new Reconocer();
+  rec.lang = 'es-CO';
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  boton.classList.add('escuchando');
+  boton.setAttribute('aria-label', 'Escuchando…');
+  rec.onresult = e => { const t = e.results[0][0].transcript; anotarFrase(t); };
+  rec.onerror = e => { if (e.error !== 'aborted') toast('No te escuché. Intenta otra vez o usa el micrófono del teclado.'); };
+  rec.onend = () => { boton.classList.remove('escuchando'); boton.setAttribute('aria-label', 'Decirlo con la voz'); };
+  try { rec.start(); } catch { boton.classList.remove('escuchando'); }
+}
+
 /* ---------------- Movimiento: crear y editar ---------------- */
 
 const modal = $('#modal');
@@ -1016,6 +1178,12 @@ function irA(hash) {
 }
 
 window.addEventListener('hashchange', () => irA(location.hash));
+vista.addEventListener('submit', e => {
+  if (e.target.dataset.form !== 'rapido') return;
+  e.preventDefault();
+  anotarFrase(e.target.elements.frase.value);
+  const n = $('#frase'); if (n && !ui.ultimo?.error) n.blur();
+});
 $('#fab').addEventListener('click', () => abrirMovimiento(null));
 modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
 
@@ -1026,6 +1194,8 @@ vista.addEventListener('click', async e => {
   if (acc === 'mes-ant') { ui.mes = mesMover(ui.mes, -1); render(); }
   else if (acc === 'mes-sig') { ui.mes = mesMover(ui.mes, 1); render(); }
   else if (acc === 'editar') abrirMovimiento(b.dataset.id);
+  else if (acc === 'deshacer') { db.movimientos = db.movimientos.filter(x => x.id !== ui.ultimo?.id); ui.ultimo = null; guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'dictar') dictar(b);
   else if (acc === 'ver-cat') { ui.filtroCat = b.dataset.cat; ui.busca = ''; location.hash = '#movimientos'; }
   else if (acc === 'ejemplo') { cargarEjemplo(); render(); toast('Datos de ejemplo cargados'); }
   else if (acc === 'quitar-ejemplo') { db = dbVacia(); guardar(); render(); toast('Listo, empezaste de cero'); }
@@ -1181,6 +1351,11 @@ async function restaurar(archivo) {
 /* ---------------- Arranque ---------------- */
 
 irA(location.hash);
+{
+  const p = new URLSearchParams(location.search);
+  const compartido = p.get('texto') || p.get('titulo');
+  if (compartido) { history.replaceState(null, '', location.pathname + '#inicio'); ui.vista = 'inicio'; anotarFrase(compartido); }
+}
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
