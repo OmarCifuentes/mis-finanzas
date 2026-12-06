@@ -471,3 +471,10 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .rapido-res { margin: 12px 0 0; display: grid; gap: 8px; }
 .rapido-acc { display: flex; gap: 8px; }
 .rapido-acc .btn { min-height: 36px; padding: 0 12px; font-size: .88rem; }
+
+/* Efectivo, cuadre con Nu y varias cosas anotadas a la vez */
+.enlace { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer; }
+.hero .cuadrar { margin-top: 10px; }
+.card.efectivo h2 { margin-bottom: 6px; }
+.card.efectivo .rapido-fila { margin-top: 10px; }
+.lista-anotado { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: .92rem; }

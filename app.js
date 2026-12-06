@@ -20,6 +20,7 @@ const CATEGORIAS_BASE = [
   { id: 'compras', nombre: 'Compras y ropa', tipo: 'gusto' },
   { id: 'salud', nombre: 'Salud y cuidado', tipo: 'necesidad' },
   { id: 'envios', nombre: 'Envíos a personas', tipo: 'gusto' },
+  { id: 'efectivo', nombre: 'Efectivo', tipo: 'necesidad' },
   { id: 'otros', nombre: 'Otros', tipo: 'necesidad' },
 ];
 
@@ -46,7 +47,7 @@ const PLAN = {
 const PALABRAS = {
   domicilios: ['rappi', 'ifood', 'didi food', 'uber eats', 'domicilio', 'domicilios', 'merqueo'],
   suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max com', 'prime video', 'amazon prime', 'primevideo', 'youtube', 'apple.com', 'icloud', 'google one', 'google play', 'crunchyroll', 'xbox', 'playstation', 'steam', 'chatgpt', 'openai', 'deezer', 'paramount', 'vix', 'canva', 'pagseguro', 'google', 'minecraft', 'tinder', 'gotinder', 'free fire', 'garena', 'roblox', 'diamantes', 'juego', 'juegos'],
-  transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus', 'pasaje', 'pasajes', 'moto', 'mototaxi', 'buseta', 'transmetro', 'colectivo'],
+  transporte: ['uber', 'didi', 'cabify', 'indriver', 'indrive', 'taxi', 'picap', 'transmilenio', 'tullave', 'sitp', 'terpel', 'primax', 'texaco', 'mobil', 'gasolina', 'peaje', 'parqueadero', 'biomax', 'esso', 'flypass', 'avianca', 'latam', 'wingo', 'terminal de transporte', 'bus', 'pasaje', 'pasajes', 'moto', 'mototaxi', 'buseta', 'transmetro', 'colectivo', 'ida', 'vuelta', 'regreso'],
   mercado: ['d1', 'ara', 'tiendas ara', 'jeronimo martins', 'exito', 'carulla', 'olimpica', 'jumbo', 'makro', 'alkosto', 'isimo', 'oxxo', 'supermercado', 'surtimax', 'super inter', 'mercado', 'fruver', 'carniceria', 'minimercado', 'autoservicio', 'sto', 'sao', 'urban fresh', 'urban fr', 'tienda'],
   comida: ['restaurante', 'rest', 'pizza', 'pizzeria', 'burger', 'hamburg', 'crepes', 'frisby', 'kfc', 'mcdonald', 'el corral', 'juan valdez', 'tostao', 'oma', 'starbucks', 'panaderia', 'cafe', 'sushi', 'asadero', 'pollo', 'subway', 'dominos', 'papa john', 'kokoriko', 'presto', 'wok', 'arepa', 'empanada', 'heladeria', 'helado', 'dunkin', 'qbano', 'jeno', 'piqueteadero', 'comidas', 'corrientazo', 'almuerzo', 'cafeteria', 'parrilla', 'salvator', 'salvators', 'fast food', 'tea', 'waffles', 'apparta', 'perro', 'perros', 'perro caliente', 'perros calientes', 'hamburguesa', 'salchipapa', 'comida', 'onces', 'mecato', 'desayuno', 'cena', 'jugo', 'gaseosa', 'tinto', 'pandebono', 'bunuelo', 'fresas', 'fresas con crema', 'postre', 'salpicon'],
   salidas: ['bar', 'gastrobar', 'discoteca', 'licorera', 'licores', 'cerveceria', 'cerveza', 'pub', 'club', 'cine', 'cinemark', 'cine colombia', 'procinal', 'tuboleta', 'eticket', 'taquilla', 'karaoke', 'bolos', 'billar', 'teatro', 'concierto', 'estanco', 'rumba', 'multiplex', 'pola', 'polas', 'guaro', 'trago', 'tragos', 'salida'],
@@ -218,18 +219,44 @@ function movsMes(ym) { return db.movimientos.filter(m => mesDe(m.fecha) === ym);
 function resumen(ym, hastaDia) {
   let ms = movsMes(ym);
   if (hastaDia) ms = ms.filter(m => partes(m.fecha).d <= hastaDia);
-  const gastos = ms.filter(m => m.tipo === 'gasto');
+  const todos = ms.filter(m => m.tipo === 'gasto');
+  // El efectivo que sacas sale de tu cuenta: cuenta completo en lo gastado (así «Te queda» cuadra con Nu).
+  // Lo que pagas con ese efectivo va a su categoría (comida, transporte…) sin volver a sumarse,
+  // y lo que todavía no has contado queda en «Efectivo sin detallar».
+  const retiros = todos.filter(m => m.retiro);
+  const gastos = todos.filter(m => !m.retiro);
   const ingresosMov = sum(ms.filter(m => m.tipo === 'ingreso'));
   const ingreso = Number(db.ajustes.ingresoMensual) || ingresosMov || 0;
-  const gastado = sum(gastos);
+  const gastado = sum(todos.filter(m => !m.efectivo));
   const porCat = {};
   for (const m of gastos) {
     const c = porCat[m.cat] || (porCat[m.cat] = { total: 0, n: 0 });
     c.total += m.monto;
     c.n += 1;
   }
+  const sinDetallar = Math.max(0, sum(retiros) - sum(gastos.filter(m => m.efectivo && m.cat !== 'efectivo')));
+  if (retiros.length) {
+    if (sinDetallar > 0) porCat.efectivo = { total: sinDetallar, n: retiros.length };
+    else delete porCat.efectivo;
+  }
   const gustos = gastos.filter(m => tipoCat(m.cat) === 'gusto');
-  return { ms, gastos, ingreso, ingresosMov, gastado, porCat, gustos, totalGustos: sum(gustos) };
+  // Lo que no sabes en qué se fue: lo sacado sin contar, menos lo que todavía tienes en el bolsillo.
+  const sinContar = Math.max(0, sinDetallar - (esMesActual(ym) ? bolsillo() : 0));
+  return { ms, gastos, ingreso, ingresosMov, gastado, porCat, gustos, totalGustos: sum(gustos), retiros, sinDetallar, sinContar };
+}
+
+// Lo que te debería quedar en efectivo: lo que te dieron en la mano menos lo que contaste que gastaste.
+// En orden: nunca puede quedar negativo (si gastaste más efectivo del que sacaste, el resto vino de otro lado).
+function bolsillo() {
+  let s = 0;
+  const ms = db.movimientos.filter(m => m.tipo === 'gasto' && (m.retiro || m.efectivo))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creado || 0) - (b.creado || 0));
+  for (const m of ms) {
+    if (m.retiro) s += Number(m.recibido ?? m.monto) || 0;
+    else s -= m.monto;
+    s = Math.max(0, s);
+  }
+  return s;
 }
 
 function porComercio(gastos) {
@@ -293,6 +320,32 @@ function consejos(ym) {
       titulo: 'Escribe cuánto ganas al mes',
       texto: 'En Ajustes pon tu ingreso mensual. Con eso te digo cuánto puedes gastar por día y si vas bien con el ahorro.',
     });
+  }
+
+  // 1b. Efectivo que sacaste y no has contado en qué se fue
+  if (r.sinContar > 0) {
+    L.push({
+      nivel: 'ojo',
+      titulo: `${f(r.sinContar)} en efectivo que no sé en qué se fue`,
+      texto: `Este mes sacaste ${f(sum(r.retiros))} en efectivo. Cuéntame en qué se fue en Movimientos → Efectivo (puedes decirlo con la voz: «3.500 de bus, 10 mil en comida y me quedan 3.000»). Así cuenta en tus topes y te aviso a tiempo si te estás pasando.`,
+    });
+  }
+
+  // 1c. Topes que se te van a acabar antes de que termine el mes
+  if (actual) {
+    for (const c of db.categorias) {
+      const v = r.porCat[c.id];
+      if (!c.presupuesto || !v || v.total > c.presupuesto) continue;
+      const usado = v.total / c.presupuesto;
+      if (usado >= 0.75 && usado > diaHoy / diasEnMes(ym) + 0.2) {
+        const quedan = c.presupuesto - v.total, restan = diasEnMes(ym) - diaHoy + 1;
+        L.push({
+          nivel: 'ojo',
+          titulo: `Ya usaste el ${pct(usado)} del tope de ${c.nombre.toLowerCase()}`,
+          texto: `Vas en el día ${diaHoy} de ${diasEnMes(ym)} y te quedan ${f(quedan)} para ${c.nombre.toLowerCase()}: unos ${f(quedan / restan)} por día.`,
+        });
+      }
+    }
   }
 
   // 2. Gustos frente al ingreso (regla 50/30/20)
@@ -518,10 +571,11 @@ function leerTexto(texto) {
   // Nombre del titular ("Hola, Omar Darío") para reconocer plata entre tus propias cuentas.
   const hola = texto.match(/Hola,\s*([^\n]+)/);
   const titular = hola ? norm(hola[1]) : '';
+  if (titular) db.ajustes.titular = titular; // para reconocer en los avisos lo que te pasas a ti mismo
   const modoCuenta = (texto.match(/\+\s?\$/g) || []).length >= 1 && (texto.match(/-\s?\$/g) || []).length >= 3;
   const anioDoc = anioDocumento(texto);
   const ya = existentes();
-  const aMano = db.movimientos.filter(m => m.origen !== 'extracto' && m.origen !== 'ejemplo' && m.tipo === 'gasto');
+  const aMano = db.movimientos.filter(m => m.origen !== 'extracto' && m.origen !== 'ejemplo' && m.tipo === 'gasto' && !m.efectivo);
   const emparejados = new Set();
   const vistos = new Set();
   const filas = [];
@@ -543,7 +597,7 @@ function leerTexto(texto) {
 
     let tipo = 'gasto';
     let incluir = true;
-    let nota = '', ajusta = null;
+    let nota = '', ajusta = null, retiroImp = false;
     // En la cuenta de ahorros cada valor trae su signo: lo que sale (-) es gasto y lo que entra (+) es ingreso.
     if (modoCuenta) tipo = neg ? 'gasto' : 'ingreso';
     else if (RE_PAGO_TARJETA.test(desc)) { incluir = false; nota = 'Pago a la tarjeta'; tipo = 'ingreso'; }
@@ -565,15 +619,17 @@ function leerTexto(texto) {
 
     const envio = /^enviaste a\b/i.test(desc);
     const recibo = /^recibiste de\b/i.test(desc);
-    if (titular && (envio || recibo) && norm(desc).includes(titular)) { incluir = false; nota = 'Entre tus propias cuentas'; }
+    if (titular && envio && incluir && norm(desc).includes(titular)) { retiroImp = true; nota = 'A tu propia cuenta: lo cuento como efectivo que sacaste'; }
+    else if (titular && (envio || recibo) && norm(desc).includes(titular)) { incluir = false; nota = 'Entre tus propias cuentas'; }
     else if (RE_REEMBOLSO.test(desc) && !neg) { tipo = 'ingreso'; nota = 'reembolso'; }
     else if (recibo && incluir) nota = 'Si no es tu sueldo, no cuenta como ingreso';
     desc = limpiarDesc(desc);
     let c = 'ingreso';
     if (tipo === 'gasto') { c = categorizar(desc); if (c === 'otros' && envio) c = 'envios'; }
+    if (retiroImp) c = 'efectivo';
     if (incluir && esIgnorada(desc)) { incluir = false; nota = 'La desmarcaste antes'; }
 
-    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false, ajusta });
+    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false, ajusta, retiro: retiroImp });
   }
   // Un reembolso anula el cobro del mismo valor que vino antes (Nu lo hace mucho con Uber).
   const quitar = new Set();
@@ -672,7 +728,8 @@ function vInicio() {
         <i class="${r.gastado > ing - meta ? 'excedido' : ''}" style="width:${ancho}%"></i>
         ${meta > 0 ? `<span class="marca" style="left:calc(${marca}% - 1px)" title="Límite para cumplir tu meta de ahorro"></span>` : ''}
       </div>
-      <div class="leyenda-barra"><span>${pct(r.gastado / ing)} gastado</span>${meta > 0 ? `<span>Raya: límite para ahorrar ${f(meta)}</span>` : ''}</div>`;
+      <div class="leyenda-barra"><span>${pct(r.gastado / ing)} gastado</span>${meta > 0 ? `<span>Raya: límite para ahorrar ${f(meta)}</span>` : ''}</div>
+      ${actual ? '<button type="button" class="enlace cuadrar" data-acc="cuadrar">¿No cuadra con lo que dice Nu?</button>' : ''}`;
   } else {
     html += `<p class="etiqueta">Gastado este mes</p><p class="cifra">${f(r.gastado)}</p>
       <p class="small muted">Escribe tu ingreso en <a href="#ajustes">Ajustes</a> para ver cuánto te queda.</p>`;
@@ -726,7 +783,7 @@ function filaMov(m) {
   const ingreso = m.tipo === 'ingreso';
   return `<button type="button" class="mov" data-acc="editar" data-id="${esc(m.id)}">
     <span class="txt"><span class="desc">${esc(m.desc || nombreCat(m.cat))}</span>
-    <span class="meta">${ingreso ? 'Ingreso' : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}${m.usd ? ' · ' + usdTxt(m.usd) : ''}</span></span>
+    <span class="meta">${m.retiro ? 'Sacaste efectivo' : ingreso ? 'Ingreso' : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}${m.efectivo ? ' · en efectivo' : ''}${m.usd ? ' · ' + usdTxt(m.usd) : ''}</span></span>
     <span class="monto ${ingreso ? 'ingreso' : ''}">${ingreso ? '+' : ''}${f(m.monto)}</span>
   </button>`;
 }
@@ -734,17 +791,19 @@ function filaMov(m) {
 function vMovimientos() {
   let ms = movsMes(ui.mes);
   if (ui.filtroCat === 'ingreso') ms = ms.filter(m => m.tipo === 'ingreso');
+  else if (ui.filtroCat === 'en-efectivo') ms = ms.filter(m => m.retiro || m.efectivo);
   else if (ui.filtroCat) ms = ms.filter(m => m.tipo === 'gasto' && m.cat === ui.filtroCat);
   const q = norm(ui.busca);
   if (q) ms = ms.filter(m => norm(m.desc).includes(q));
   ms.sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
 
-  let html = avisoEjemplo() + mesNav();
+  let html = avisoEjemplo() + tarjetaEfectivo() + mesNav();
   html += `<div class="filtros">
     <input type="search" id="busca" placeholder="Buscar" value="${esc(ui.busca)}" aria-label="Buscar por descripción">
     <select id="filtroCat" aria-label="Filtrar por categoría">
       <option value="">Todo</option>
       <option value="ingreso" ${ui.filtroCat === 'ingreso' ? 'selected' : ''}>Ingresos</option>
+      <option value="en-efectivo" ${ui.filtroCat === 'en-efectivo' ? 'selected' : ''}>Efectivo</option>
       ${db.categorias.map(c => `<option value="${esc(c.id)}" ${ui.filtroCat === c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}
     </select>
   </div>`;
@@ -752,13 +811,34 @@ function vMovimientos() {
   if (!ms.length) return html + `<div class="card vacio"><p>No hay movimientos ${q || ui.filtroCat ? 'con ese filtro' : 'este mes'}.</p></div>`;
 
   const gastos = ms.filter(m => m.tipo === 'gasto');
-  html += `<p class="total-filtro">${ms.length} ${ms.length === 1 ? 'movimiento' : 'movimientos'}${gastos.length ? ` · ${f(sum(gastos))} en gastos` : ''}</p>`;
+  // Sin filtro, el total es lo que salió de tu cuenta (lo pagado en efectivo ya está en el retiro).
+  const totalFiltro = sum(gastos.filter(m => ui.filtroCat ? !m.retiro || ui.filtroCat === 'en-efectivo' : !m.efectivo));
+  html += `<p class="total-filtro">${ms.length} ${ms.length === 1 ? 'movimiento' : 'movimientos'}${gastos.length ? ` · ${f(totalFiltro)} en gastos` : ''}</p>`;
   let dia = '';
   for (const m of ms) {
     if (m.fecha !== dia) { dia = m.fecha; html += `<div class="dia">${esc(fechaLarga(dia))}</div>`; }
     html += filaMov(m);
   }
   return html;
+}
+
+function tarjetaEfectivo() {
+  const b = bolsillo();
+  const r = resumen(ui.mes);
+  const hay = db.movimientos.some(m => m.retiro || m.efectivo);
+  return `<section class="card efectivo" aria-label="Efectivo">
+    <h2>Efectivo</h2>
+    ${hay
+      ? `<p class="small">Te deberían quedar <b>${f(b)}</b> en el bolsillo.${r.sinContar > 0 ? ` De lo que sacaste este mes, <b>${f(r.sinContar)}</b> no sé en qué se fue.` : ''}</p>`
+      : `<p class="small muted">Cuando saques efectivo (o te lo pasen a tu Nequi para sacarlo), cuéntame aquí en qué se fue. Así cuenta en comida, transporte y tus topes.</p>`}
+    <form class="rapido-fila" data-form="efectivo" autocomplete="off">
+      <input id="fraseEf" name="frase" enterkeyhint="send" placeholder="Ej.: 3.500 de bus, 10 mil en comida" aria-label="¿En qué se fue el efectivo?">
+      ${Reconocer ? `<button type="button" class="mic" data-acc="dictar" data-modo="efectivo" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
+      <button type="submit" class="btn primario">Anotar</button>
+    </form>
+    <p class="small muted" style="margin:8px 0 0">Puedes decir varias cosas juntas y lo que te queda: «saqué 20 mil, 3.500 de ida, 16 mil en fresas con crema y me quedan mil».</p>
+    ${tarjetaUltimo('efectivo')}
+  </section>`;
 }
 
 function vImportar() {
@@ -952,7 +1032,7 @@ function valorDolar(s) {
   return Number(s.slice(0, ult).replace(/[.,]/g, '') + '.' + s.slice(ult + 1));
 }
 const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-const RELLENO_FRASE = new Set(['hoy', 'otro', 'otra', 'otros', 'otras', 'ayer', 'antier', 'anteayer', 'gaste', 'pague', 'compre', 'me', 'se', 'fueron', 'fue', 'en', 'de', 'del', 'por', 'con', 'mi', 'plata', 'dinero', 'pesos', 'peso', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'y', 'para', 'que', 'lo', 'le', 'eso', 'esto', 'anote', 'anota', 'gasto', 'como', 'mas', 'o', 'menos', 'a', 'al', 'pagaron', 'llego', 'llegaron', 'recibi', 'consignaron', 'giraron', 'dieron', 'gane', 'cobre', 'pase', 'envie', 'mande']);
+const RELLENO_FRASE = new Set(['efectivo', 'cash', 'bolsillo', 'cartera', 'billetera', 'ya', 'bueno', 'pues', 'listo', 'iban', 'hoy', 'otro', 'otra', 'otros', 'otras', 'ayer', 'antier', 'anteayer', 'gaste', 'pague', 'compre', 'me', 'se', 'fueron', 'fue', 'en', 'de', 'del', 'por', 'con', 'mi', 'plata', 'dinero', 'pesos', 'peso', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'y', 'para', 'que', 'lo', 'le', 'eso', 'esto', 'anote', 'anota', 'gasto', 'como', 'mas', 'o', 'menos', 'a', 'al', 'pagaron', 'llego', 'llegaron', 'recibi', 'consignaron', 'giraron', 'dieron', 'gane', 'cobre', 'pase', 'envie', 'mande']);
 const RE_FRASE_INGRESO = /\b(me pagaron|me llego|me llegaron|recibi|me consignaron|me giraron|me dieron|gane|cobre|ingreso)\b/;
 const RE_FRASE_AJENA = /\b(plata|dinero) de (mi |mis )?(papa|mama|papas|familia)\b|\bcon lo que me dio (mi )?(papa|mama)\b/;
 
@@ -1059,46 +1139,185 @@ function entenderFrase(texto) {
   else {
     // Devuelve las tildes y la ñ que se quitaron para entender la frase ("pina" -> "piña").
     const original = {};
-    for (const w of texto.toLowerCase().split(/[^a-z0-9\u00e0-\u00ff]+/)) if (w) original[w.normalize('NFD').replace(/[\u0300-\u036f]/g, '')] = w;
+    for (const w of texto.split(/[^A-Za-z0-9\u00c0-\u00ff]+/)) if (w) original[w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')] = w === w.toUpperCase() && w.length > 3 ? w.toLowerCase() : w;
     desc = desc.split(' ').map(w => original[w] || w).join(' ');
   }
   desc = desc.charAt(0).toUpperCase() + desc.slice(1);
   return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena, usd, tasa, tasaPropia: !!tasaFrase };
 }
 
-async function anotarFrase(texto) {
+const RE_EFECTIVO = /\b(?:en|de|del|con)\s+efectivo\b|\bcash\b|\b(?:del|de mi|mi)\s+bolsillo\b|\bde\s+(?:la|mi)\s+(?:cartera|billetera)\b|\bde\s+lo\s+que\s+saque\b/;
+const RE_RETIRO = /\b(saque|retire)\b/;
+const RE_BOLSILLO = /\b(bolsillo|cartera|billetera|sueltos?|en la mano|en efectivo)\b/;
+const RE_QUEDA = /\b(me\s+queda(?:n|ron)?|me\s+quedo|tengo|me\s+sobra(?:n|ron)?|quedan|quedaron)\b/;
+
+// «en Nu tengo 389.082» o «me quedan 389.082 en Nu» -> 389082. Si no habla del saldo de Nu, null.
+function saldoNuDicho(texto) {
+  const n = norm(texto);
+  if (!/\bnu\b/.test(n) || !(RE_QUEDA.test(n) || /\bsaldo\b/.test(n))) return null;
+  const r = entenderFrase(String(texto).replace(/(\d),\d{1,2}\b/g, '$1'));
+  return r.error ? null : r.monto;
+}
+
+// Parte «3.500 de ida, 10 mil en comida y 3.500 de vuelta» en un gasto por cosa.
+// Lo que no tiene valor se pega a su vecino («fresas con crema y salchipapa por 20 mil» es uno solo).
+function partirFrase(texto) {
+  let t = ` ${texto} `
+    .replace(/\bde\s+la\s+vez\s+que\s+saqu[eé]\s+(?:los\s+|las\s+)?[\d.,]+\s*(?:mil|lucas|k)?/gi, ' ')
+    .replace(/\b(?:de|con)\s+(?:los|las|lo)\s+[\d.,]+\s*(?:mil|lucas|k)?(?:\s+(?:que\s+)?(?:saqu[eé]|retir[eé]|me\s+dieron|ten[ií]a)\b|(?=\s*,?\s*(?:se\s+me\s+fue|se\s+fue|me\s+gast|gast[eé])))/gi, ' ')
+    .replace(/\b(?:o\s+sea|osea|en\s+total)\b[^.;]*?(?=[.;]|\b(?:y\s+)?(?:me\s+qued|tengo|qued)|$)/gi, ' ');
+  const sep = /(\s*[;,]\s*|\.\s+(?=\D)|\s+y\s+luego\s+|\s+luego\s+|\s+despu[eé]s\s+|\s+y\s+)/i;
+  const trozos = t.split(sep);
+  let piezas = [], seps = [];
+  for (let i = 0; i < trozos.length; i += 2) { piezas.push(trozos[i].trim()); if (i + 1 < trozos.length) seps.push(trozos[i + 1]); }
+  // Quita trozos vacíos con su separador.
+  for (let i = piezas.length - 1; i >= 0; i--) if (!piezas[i]) { piezas.splice(i, 1); seps.splice(Math.max(0, i - 1), 1); }
+  const esBolsillo = x => RE_QUEDA.test(norm(x)) && (RE_BOLSILLO.test(norm(x)) || ui.modoEfectivo);
+  const sirve = x => esBolsillo(x) || !entenderFrase(x).error;
+  for (let vuelta = 0; vuelta < 40 && piezas.length > 1; vuelta++) {
+    const i = piezas.findIndex(x => !sirve(x));
+    if (i < 0) break;
+    const j = i + 1 < piezas.length && !/^\s*[\d$]/.test(piezas[i + 1]) ? i + 1 : i > 0 ? i - 1 : i + 1;
+    const a = Math.min(i, j);
+    piezas.splice(a, 2, piezas[a] + seps[a] + piezas[a + 1]);
+    seps.splice(a, 1);
+  }
+  return piezas;
+}
+
+function valorBolsillo(x) {
+  if (/\b(nada|cero|ni un peso|ni cinco)\b/.test(norm(x))) return 0;
+  // «me quedan mil» (sin cifra delante) son 1.000.
+  if (!/\d/.test(x) && /\bmil\b/.test(norm(x)) && !Object.keys(NUMEROS).some(w => w !== 'mil' && new RegExp(`\b${w}\b`).test(norm(x)))) return 1000;
+  const r = entenderFrase(x);
+  if (!r.error) return r.monto;
+  const d = norm(x).match(/\b(\d+)\b/);
+  return d ? Number(d[1]) : null;
+}
+
+async function anotarFrase(texto, op = {}) {
   texto = String(texto || '').trim();
   if (!texto) return;
-  let r = entenderFrase(texto);
-  if (r.usd && !r.tasaPropia) { await actualizarDolar(); r = entenderFrase(texto); }
-  if (r.sinTasa && await actualizarDolar(true)) r = entenderFrase(texto);
-  if (r.error) { ui.ultimo = { error: r.error, texto }; render(); return; }
-  if (r.ajena) { ui.ultimo = { error: `No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`, texto }; render(); return; }
+  const donde = op.donde || 'inicio';
+  const fallo = error => { ui.ultimo = { error, texto, donde }; render(); };
+
+  const saldo = saldoNuDicho(texto);
+  if (saldo !== null) { cuadrarNu(saldo, donde); return; }
+
+  ui.modoEfectivo = !!op.efectivo;
+  const piezas = partirFrase(texto);
+  const marcaEfectivo = op.efectivo || RE_EFECTIVO.test(norm(texto));
+  const items = [];
+  let contado = null;
+  for (const x of piezas) {
+    const nx = norm(x);
+    if (/^(una?|en)\s+(moneda|billete)s?\b/.test(nx)) continue; // «una moneda de 1.000» describe lo que te queda, no es un gasto
+    if (RE_QUEDA.test(nx) && (RE_BOLSILLO.test(nx) || op.efectivo)) { const v = valorBolsillo(x); if (v !== null) { contado = v; continue; } }
+    let r = entenderFrase(x);
+    if (r.usd && !r.tasaPropia) { await actualizarDolar(); r = entenderFrase(x); }
+    if (r.sinTasa && await actualizarDolar(true)) r = entenderFrase(x);
+    if (r.error) { if (piezas.length === 1) return fallo(r.error); continue; }
+    if (r.ajena) { if (piezas.length === 1) return fallo(`No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`); continue; }
+    const retiro = r.tipo === 'gasto' && RE_RETIRO.test(nx) && !/\bque\s+(saque|retire)\b/.test(nx);
+    items.push({ r, retiro });
+  }
+  if (!items.length && contado === null) return fallo('No entendí el valor. Escribe algo como «26 mil en perros».');
   // Un valor raro (más del doble de lo que ganas, o más de 2 millones) se confirma antes de guardarlo.
   const tope = Math.max(2000000, 2 * (Number(db.ajustes.ingresoMensual) || 0));
-  if (r.monto > tope && !confirm(`Entendí ${f(r.monto)} en «${r.desc}». ¿Es correcto?`)) {
-    ui.ultimo = { error: `No lo anoté. Escríbelo de nuevo, por ejemplo «48.275 en minecraft».`, texto }; render(); return;
+  const raro = items.find(x => x.r.monto > tope);
+  if (raro && !confirm(`Entendí ${f(raro.r.monto)} en «${raro.r.desc}». ¿Es correcto?`)) {
+    return fallo('No lo anoté. Escríbelo de nuevo, por ejemplo «48.275 en minecraft».');
   }
-  const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
-  if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; if (r.tasaPropia) m.cobroReal = true; }
-  db.movimientos.push(m);
+
+  // ¿En efectivo? Si lo dices («en efectivo», «del bolsillo»), si lo anotas en la sección Efectivo,
+  // o si te alcanza el efectivo que tienes. Debajo sale un botón para cambiarlo.
+  const nuevos = [];
+  const retiros = items.filter(x => x.retiro);
+  for (const { r } of retiros) {
+    nuevos.push({ id: nuevoId(), tipo: 'gasto', monto: r.monto, cat: 'efectivo', desc: 'Sacaste efectivo', fecha: r.fecha, origen: 'frase', creado: Date.now(), retiro: true });
+  }
+  db.movimientos.push(...nuevos);
+  const gastosEf = items.filter(x => !x.retiro && x.r.tipo === 'gasto');
+  const totalEf = gastosEf.reduce((s, x) => s + x.r.monto, 0);
+  const enEfectivo = marcaEfectivo || (totalEf > 0 && bolsillo() >= totalEf);
+  for (const { r, retiro } of items) {
+    if (retiro) continue;
+    const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
+    if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; if (r.tasaPropia) m.cobroReal = true; }
+    if (enEfectivo && m.tipo === 'gasto' && !m.usd) m.efectivo = true;
+    db.movimientos.push(m); nuevos.push(m);
+  }
+  // «Me quedan 3.000 en el bolsillo»: lo que falta se fue en algo que no recuerdas.
+  let notaBolsillo = '';
+  if (contado !== null) {
+    const dif = bolsillo() - contado;
+    if (dif > 0) {
+      const m = { id: nuevoId(), tipo: 'gasto', monto: dif, cat: 'efectivo', desc: 'Efectivo que no sé en qué se fue', fecha: hoy(), origen: 'frase', creado: Date.now(), efectivo: true };
+      db.movimientos.push(m); nuevos.push(m);
+    } else if (dif < 0) {
+      // Te quedó más de lo que calculaba: algo costó menos de lo anotado. Se corrige el bolsillo, no es un ingreso.
+      const m = { id: nuevoId(), tipo: 'gasto', monto: dif, cat: 'efectivo', desc: 'Te quedó más efectivo del que calculaba', fecha: hoy(), origen: 'frase', creado: Date.now(), efectivo: true };
+      db.movimientos.push(m); nuevos.push(m);
+      notaBolsillo = `Tenías ${f(-dif)} más de lo que yo calculaba: ya lo corregí.`;
+    }
+    else notaBolsillo = 'Tu efectivo cuadra.';
+  }
   guardar();
-  ui.mes = mesDe(m.fecha);
-  ui.ultimo = { id: m.id };
-  if (ui.vista !== 'inicio') location.hash = '#inicio';
+  if (nuevos.length) ui.mes = mesDe(nuevos[nuevos.length - 1].fecha);
+  ui.ultimo = { ids: nuevos.map(m => m.id), donde, notaBolsillo };
+  if (donde === 'inicio' && ui.vista !== 'inicio') location.hash = '#inicio';
   render();
 }
 
-function tarjetaUltimo() {
+// Cuadra «Te queda» con el saldo que dice la app de Nu.
+function cuadrarNu(saldo, donde = 'inicio') {
+  const ym = mesDe(hoy());
+  const r = resumen(ym);
+  if (!r.ingreso) { ui.ultimo = { error: 'Primero escribe en Ajustes cuánto ganas al mes.', donde }; render(); return; }
+  const dif = Math.round(r.ingreso - r.gastado - saldo);
+  let aviso;
+  if (!dif) aviso = `Ya cuadra: la app y Nu dicen ${f(saldo)}.`;
+  else {
+    // Lo más probable: una compra en dólares anotada con un estimado y cobrada con otra tasa.
+    const est = dif > 0 && db.movimientos
+      .filter(m => mesDe(m.fecha) === ym && m.usd && !m.cobroReal && m.tipo === 'gasto' && dif <= m.monto * 0.1)
+      .sort((a, b) => (b.creado || 0) - (a.creado || 0))[0];
+    if (est) {
+      ajustarCobro(est, est.monto + dif);
+      aviso = `Listo, cuadra con Nu. La diferencia (${f(dif)}) era el cambio del dólar: ${est.desc} te costó ${f(est.monto)}.`;
+    } else {
+      const c = db.movimientos.find(m => m.origen === 'cuadre' && mesDe(m.fecha) === ym);
+      if (c) { c.monto += dif; c.fecha = hoy(); if (!c.monto) db.movimientos = db.movimientos.filter(m => m !== c); }
+      else db.movimientos.push({ id: nuevoId(), tipo: 'gasto', monto: dif, cat: 'otros', desc: 'Diferencia con Nu', fecha: hoy(), origen: 'cuadre', creado: Date.now() });
+      aviso = dif > 0
+        ? `Listo, cuadra con Nu. Había ${f(dif)} de gastos sin anotar (cobros pequeños, centavos): los puse en «Diferencia con Nu».`
+        : `Listo, cuadra con Nu. Tenías ${f(-dif)} más de lo que yo calculaba (plata que te entró y no cuento como sueldo): lo puse en «Diferencia con Nu».`;
+    }
+    guardar();
+  }
+  ui.ultimo = { aviso, donde };
+  render();
+}
+
+function tarjetaUltimo(donde = 'inicio') {
   const u = ui.ultimo;
-  if (!u) return '';
+  if (!u || (u.donde || 'inicio') !== donde) return '';
   if (u.error) return `<div class="nota ojo rapido-res">${esc(u.error)}</div>`;
-  const m = db.movimientos.find(x => x.id === u.id);
-  if (!m) return '';
-  const cuando = m.fecha === hoy() ? 'hoy' : m.fecha === fechaMenos(1) ? 'ayer' : fechaCorta(m.fecha);
+  if (u.aviso) return `<div class="nota bien rapido-res">${esc(u.aviso)}</div>`;
+  const ms = (u.ids || []).map(id => db.movimientos.find(x => x.id === id)).filter(Boolean);
+  if (!ms.length && !u.notaBolsillo) return '';
+  const cuando = m => m.fecha === hoy() ? 'hoy' : m.fecha === fechaMenos(1) ? 'ayer' : fechaCorta(m.fecha);
+  const linea = m => m.retiro ? `Sacaste <b>${f(m.monto)}</b> en efectivo · ${cuando(m)}`
+    : `<b>${f(m.monto)}</b>${m.usd ? ` (${usdTxt(m.usd)} a ${f(m.tasa)})` : ''} ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando(m)}`;
+  const cambiables = ms.filter(m => m.tipo === 'gasto' && !m.retiro && !m.usd && m.cat !== 'efectivo');
+  const efectivo = cambiables.length && cambiables.every(m => m.efectivo);
+  const usaEfectivo = ms.some(m => m.efectivo || m.retiro);
   return `<div class="nota bien rapido-res">
-    <span>Anoté <b>${f(m.monto)}</b>${m.usd ? ` (${usdTxt(m.usd)} a ${f(m.tasa)})` : ''} ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando}</span>
-    <span class="rapido-acc"><button type="button" class="btn" data-acc="editar" data-id="${esc(m.id)}">Cambiar</button><button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>
+    ${ms.length === 1 ? `<span>Anoté ${linea(ms[0])}${ms[0].efectivo ? ' · <b>en efectivo</b>' : ''}</span>`
+      : ms.length ? `<span>Anoté ${ms.length} cosas${efectivo ? ' <b>en efectivo</b>' : ''}:</span><ul class="lista-anotado">${ms.map(m => `<li>${linea(m)}</li>`).join('')}</ul>` : ''}
+    ${u.notaBolsillo ? `<span>${esc(u.notaBolsillo)}</span>` : ''}
+    ${usaEfectivo ? `<span class="small">Te quedan <b>${f(bolsillo())}</b> en el bolsillo.</span>` : ''}
+    ${ms.length ? `<span class="rapido-acc">${ms.length === 1 ? `<button type="button" class="btn" data-acc="editar" data-id="${esc(ms[0].id)}">Cambiar</button>` : ''}${cambiables.length ? `<button type="button" class="btn" data-acc="alternar-efectivo">${efectivo ? 'Fue con Nu' : 'Fue en efectivo'}</button>` : ''}<button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>` : ''}
   </div>`;
 }
 
@@ -1112,7 +1331,8 @@ function cajaRapida() {
       ${Reconocer ? `<button type="button" class="mic" data-acc="dictar" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
       <button type="submit" class="btn primario">Anotar</button>
     </div>
-    ${tarjetaUltimo()}
+    ${bolsillo() > 0 ? `<p class="small muted" style="margin:8px 0 0">Tienes unos ${f(bolsillo())} en efectivo: si lo que anotas cabe ahí, lo descuento de ese efectivo.</p>` : ''}
+    ${tarjetaUltimo('inicio')}
   </form>`;
 }
 
@@ -1123,7 +1343,8 @@ function dictar(boton) {
   rec.maxAlternatives = 1;
   boton.classList.add('escuchando');
   boton.setAttribute('aria-label', 'Escuchando…');
-  rec.onresult = e => { const t = e.results[0][0].transcript; anotarFrase(t); };
+  const modo = boton.dataset.modo;
+  rec.onresult = e => { const t = e.results[0][0].transcript; anotarFrase(t, modo === 'efectivo' ? { efectivo: true, donde: 'efectivo' } : {}); };
   rec.onerror = e => { if (e.error !== 'aborted') toast('No te escuché. Intenta otra vez o usa el micrófono del teclado.'); };
   rec.onend = () => { boton.classList.remove('escuchando'); boton.setAttribute('aria-label', 'Decirlo con la voz'); };
   try { rec.start(); } catch { boton.classList.remove('escuchando'); }
@@ -1150,6 +1371,18 @@ function abrirMovimiento(id) {
       <legend>Categoría</legend>
       <div class="chips">${db.categorias.map(c => `<label><input type="radio" name="cat" value="${esc(c.id)}" ${m.cat === c.id ? 'checked' : ''}><span>${esc(c.nombre)}</span></label>`).join('')}</div>
     </fieldset>
+    <fieldset class="campo" id="campoPago" ${m.tipo === 'ingreso' ? 'hidden' : ''}>
+      <legend>¿Cómo fue?</legend>
+      <div class="seg" role="radiogroup" aria-label="Cómo lo pagaste">
+        <label><input type="radio" name="pago" value="nu" ${!m.efectivo && !m.retiro ? 'checked' : ''}><span>Con Nu</span></label>
+        <label><input type="radio" name="pago" value="efectivo" ${m.efectivo ? 'checked' : ''}><span>En efectivo</span></label>
+        <label><input type="radio" name="pago" value="retiro" ${m.retiro ? 'checked' : ''}><span>Saqué efectivo</span></label>
+      </div>
+    </fieldset>
+    <label class="campo" id="campoRecibido" ${m.retiro ? '' : 'hidden'}><span>¿Cuánto te dieron en la mano?</span>
+      <input name="recibido" inputmode="numeric" autocomplete="off" value="${m.retiro ? fmtN.format(m.recibido ?? m.monto) : ''}" placeholder="Igual al valor">
+      <small class="muted">Si alguien te cobró por darte el efectivo (le pasaste 11.000 y te dio 10.000), pon 10.000.</small>
+    </label>
     <label class="campo"><span>Descripción</span><input name="desc" value="${esc(m.desc)}" maxlength="80" placeholder="Ej.: almuerzo con los del trabajo"></label>
     <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(m.fecha)}" max="${hoy()}"></label>
     ${k ? `<label class="check"><input type="checkbox" name="todos"><span>Poner esta categoría a todo lo de «${esc(k)}» y recordarla</span></label>` : ''}
@@ -1166,7 +1399,14 @@ function abrirMovimiento(id) {
     monto.value = d ? fmtN.format(Number(d)) : '';
   });
   form.addEventListener('change', e => {
-    if (e.target.name === 'tipo') form.querySelector('#campoCat').hidden = e.target.value === 'ingreso';
+    if (e.target.name === 'tipo') {
+      form.querySelector('#campoCat').hidden = e.target.value === 'ingreso';
+      form.querySelector('#campoPago').hidden = e.target.value === 'ingreso';
+    }
+    if (e.target.name === 'pago') {
+      form.querySelector('#campoRecibido').hidden = e.target.value !== 'retiro';
+      form.querySelector('#campoCat').hidden = e.target.value === 'retiro';
+    }
   });
   form.addEventListener('click', e => {
     const acc = e.target.closest('[data-acc]')?.dataset.acc;
@@ -1185,13 +1425,25 @@ function abrirMovimiento(id) {
     const desc = String(fd.get('desc') || '').trim();
     let c = tipo === 'gasto' ? (fd.get('cat') || categorizar(desc)) : 'ingreso';
     const fecha = fd.get('fecha') || hoy();
+    const pago = tipo === 'gasto' ? fd.get('pago') : 'nu';
+    if (pago === 'retiro') c = 'efectivo';
+    else if (c === 'efectivo' && m.retiro) c = categorizar(desc);
+    const recibido = Number(String(fd.get('recibido') || '').replace(/\D/g, '')) || valor;
+    const marcarPago = x => {
+      delete x.efectivo; delete x.retiro; delete x.recibido;
+      if (pago === 'efectivo') x.efectivo = true;
+      if (pago === 'retiro') { x.retiro = true; if (recibido < valor) x.recibido = recibido; }
+    };
     if (id) {
       // Si era en dólares y corriges los pesos (p. ej. con lo que cobró el banco), la tasa queda la real.
       if (m.usd && valor !== m.monto) m.tasa = Math.round(valor / m.usd * 100) / 100;
       Object.assign(m, { tipo, monto: valor, cat: c, desc, fecha });
-      if (fd.get('todos') && tipo === 'gasto') aplicarATodos(k, c);
+      marcarPago(m);
+      if (fd.get('todos') && tipo === 'gasto' && pago !== 'retiro') aplicarATodos(k, c);
     } else {
-      db.movimientos.push({ id: nuevoId(), tipo, monto: valor, cat: c, desc, fecha, origen: 'manual', creado: Date.now() });
+      const nuevo = { id: nuevoId(), tipo, monto: valor, cat: c, desc, fecha, origen: 'manual', creado: Date.now() };
+      marcarPago(nuevo);
+      db.movimientos.push(nuevo);
       ui.mes = mesDe(fecha);
     }
     guardar(); modal.close(); render();
@@ -1506,11 +1758,22 @@ function entenderAviso(texto, creado) {
   // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
   const sinValor = (t.slice(0, mv.index) + ' ' + t.slice(mv.index + mv[0].length)).replace(/\s+/g, ' ');
   const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu)\b|[|.!?$]|$)/i) || [])[1] || '';
+  // Sacar en un cajero, o pasarte plata a tu propio Nequi para sacarla: es efectivo, no un gasto todavía.
+  const retiro = !ingreso && (/(retiraste|retiro|cajero|sacaste)/.test(n) || (envio && esTitular(quien)));
   let desc = nombreAviso(limpiarDesc(quien.trim())).slice(0, 60);
+  if (retiro) return { tipo: 'gasto', monto, desc: envio ? 'Te pasaste a tu Nequi' : 'Sacaste efectivo', cat: 'efectivo', fecha: fechaLocal(creado), creado, retiro: true };
   if (envio && desc) desc = 'Enviaste a ' + desc;
   else if (ingreso && desc) desc = 'Recibiste de ' + desc;
   if (!desc) desc = ingreso ? 'Ingreso' : 'Compra con Nu';
   return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado, usd, tasa };
+}
+
+// ¿El nombre (completo o tapado: «OMA*** DAR***») es el tuyo? Tu nombre lo aprende la app al leer un extracto.
+function esTitular(nombre) {
+  const tu = norm(db.ajustes.titular || '').split(' ').filter(Boolean);
+  const ws = String(nombre || '').split(/\s+/).filter(Boolean).map(w => ({ ini: norm(w.replace(/\*+$/, '')), tapada: w.includes('*') }));
+  if (tu.length < 2 || ws.length < 2) return false;
+  return tu.slice(0, 2).every((t, i) => ws[i] && ws[i].ini && (ws[i].tapada ? t.startsWith(ws[i].ini) : t === ws[i].ini));
 }
 
 function tituloNombre(s) {
@@ -1557,17 +1820,18 @@ async function leerBuzon() {
     if (a && a.sinTasa) { esperan.add(i.number); continue; } // en dólares y sin tasa: se queda para la próxima
     if (!a || esIgnorada(a.desc)) continue;
     // El mismo pago avisado dos veces, o uno que ya anotaste tú a mano.
-    const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && (
+    const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && !m.efectivo && (
       (m.origen === 'aviso' && Math.abs((m.creado || 0) - a.creado) < 180000) ||
       ((m.origen === 'frase' || m.origen === 'manual') && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)));
     if (repetido) continue;
     // El cobro real en pesos de algo que anotaste en dólares: se corrige ese, no se anota otro.
-    const estimado = a.tipo === 'gasto' && !a.usd ? parDolar(a.monto, a.fecha) : null;
+    const estimado = a.tipo === 'gasto' && !a.usd && !a.retiro ? parDolar(a.monto, a.fecha) : null;
     if (estimado) { ajustarCobro(estimado, a.monto); estimado.aviso = i.number; corregidos.push(estimado); continue; }
     // Un aviso en dólares de algo que ya anotaste en dólares.
     if (a.usd && db.movimientos.some(m => m.usd === a.usd && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)) continue;
     const m = { id: nuevoId(), tipo: a.tipo, monto: a.monto, cat: a.cat, desc: a.desc, fecha: a.fecha, origen: 'aviso', aviso: i.number, creado: a.creado };
     if (a.usd) { m.usd = a.usd; m.tasa = a.tasa; }
+    if (a.retiro) m.retiro = true;
     db.movimientos.push(m); nuevos.push(m);
   }
   if (nuevos.length || corregidos.length) {
@@ -1610,6 +1874,11 @@ function irA(hash) {
 window.addEventListener('hashchange', () => irA(location.hash));
 vista.addEventListener('submit', e => {
   if (e.target.dataset.form === 'nube') { e.preventDefault(); conectarNube(e.target.elements.llave.value); return; }
+  if (e.target.dataset.form === 'efectivo') {
+    e.preventDefault();
+    anotarFrase(e.target.elements.frase.value, { efectivo: true, donde: 'efectivo' });
+    return;
+  }
   if (e.target.dataset.form !== 'rapido') return;
   e.preventDefault();
   anotarFrase(e.target.elements.frase.value);
@@ -1625,7 +1894,20 @@ vista.addEventListener('click', async e => {
   if (acc === 'mes-ant') { ui.mes = mesMover(ui.mes, -1); render(); }
   else if (acc === 'mes-sig') { ui.mes = mesMover(ui.mes, 1); render(); }
   else if (acc === 'editar') abrirMovimiento(b.dataset.id);
-  else if (acc === 'deshacer') { db.movimientos = db.movimientos.filter(x => x.id !== ui.ultimo?.id); ui.ultimo = null; guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'deshacer') { const ids = new Set(ui.ultimo?.ids || []); db.movimientos = db.movimientos.filter(x => !ids.has(x.id)); ui.ultimo = null; guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'alternar-efectivo') {
+    const ms = (ui.ultimo?.ids || []).map(id => db.movimientos.find(x => x.id === id)).filter(m => m && m.tipo === 'gasto' && !m.retiro && !m.usd && m.cat !== 'efectivo');
+    const poner = !ms.every(m => m.efectivo);
+    for (const m of ms) { if (poner) m.efectivo = true; else delete m.efectivo; }
+    guardar(); render(); toast(poner ? 'Listo: lo descuento de tu efectivo' : 'Listo: quedó como pagado con Nu');
+  }
+  else if (acc === 'cuadrar') {
+    const t = prompt('¿Cuánto tienes en Nu ahora mismo? Escribe el saldo que dice la app de Nu.');
+    if (t !== null) {
+      const v = Number(String(t).replace(/[,.]\d{1,2}$/, '').replace(/\D/g, ''));
+      if (v) cuadrarNu(v); else toast('No entendí el valor');
+    }
+  }
   else if (acc === 'dictar') dictar(b);
   else if (acc === 'ver-cat') { ui.filtroCat = b.dataset.cat; ui.busca = ''; location.hash = '#movimientos'; }
   else if (acc === 'ejemplo') { cargarEjemplo(); render(); toast('Datos de ejemplo cargados'); }
@@ -1730,7 +2012,9 @@ function guardarImportados() {
     if (x.remarcada && x.incluir) db.reglas = db.reglas.filter(r => !(r.cat === 'ignorar' && r.patron === clave(x.desc)));
     if (x.ajusta && !x.incluir) { const m = db.movimientos.find(y => y.id === x.ajusta); if (m) ajustarCobro(m, x.monto); continue; }
     if (!x.incluir) continue;
-    db.movimientos.push({ id: nuevoId(), tipo: x.tipo, monto: x.monto, cat: x.tipo === 'gasto' ? x.cat : 'ingreso', desc: x.desc, fecha: x.fecha, origen: 'extracto', creado: Date.now() });
+    const nuevo = { id: nuevoId(), tipo: x.tipo, monto: x.monto, cat: x.tipo === 'gasto' ? x.cat : 'ingreso', desc: x.desc, fecha: x.fecha, origen: 'extracto', creado: Date.now() };
+    if (x.retiro && x.tipo === 'gasto') { nuevo.retiro = true; nuevo.cat = 'efectivo'; }
+    db.movimientos.push(nuevo);
     n++;
   }
   if (db.ejemplo) { db.movimientos = db.movimientos.filter(m => m.origen !== 'ejemplo'); db.ejemplo = false; }
