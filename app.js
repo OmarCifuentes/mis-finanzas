@@ -722,7 +722,7 @@ function filaMov(m) {
   const ingreso = m.tipo === 'ingreso';
   return `<button type="button" class="mov" data-acc="editar" data-id="${esc(m.id)}">
     <span class="txt"><span class="desc">${esc(m.desc || nombreCat(m.cat))}</span>
-    <span class="meta">${ingreso ? 'Ingreso' : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}</span></span>
+    <span class="meta">${ingreso ? 'Ingreso' : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}${m.usd ? ' · ' + usdTxt(m.usd) : ''}</span></span>
     <span class="monto ${ingreso ? 'ingreso' : ''}">${ingreso ? '+' : ''}${f(m.monto)}</span>
   </button>`;
 }
@@ -896,8 +896,41 @@ const NUMEROS = {
 };
 const MIL = new Set(['mil', 'luca', 'lucas', 'k']);
 const MILLON = new Set(['millon', 'millones', 'palo', 'palos']);
+const DOLAR = new Set(['dolar', 'dolares', 'dolaritos', 'usd', 'dls']);
+
+// Dólares: se anotan en pesos con la TRM del día (datos.gov.co) y se guarda también el valor en dólares.
+// La tasa vive aparte de tus datos para no subir una copia nueva cada vez que cambia.
+const KEY_DOLAR = 'misFinanzas.dolar';
+function tasaDolar() {
+  try { const d = JSON.parse(localStorage.getItem(KEY_DOLAR)); return d && d.tasa > 0 ? d : null; } catch { return null; }
+}
+async function actualizarDolar(forzar) {
+  const d = tasaDolar();
+  if (d && !forzar && Date.now() - d.ms < 6 * 3600 * 1000) return d;
+  const fuentes = [
+    async () => { const r = await fetch('https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=1&$order=vigenciadesde%20DESC'); const j = await r.json(); return Number(j[0].valor); },
+    async () => { const r = await fetch('https://open.er-api.com/v6/latest/USD'); const j = await r.json(); return Number(j.rates.COP); },
+  ];
+  for (const fuente of fuentes) {
+    try {
+      const tasa = await fuente();
+      if (tasa > 1000 && tasa < 20000) { const n = { tasa, ms: Date.now() }; localStorage.setItem(KEY_DOLAR, JSON.stringify(n)); return n; }
+    } catch { /* sin conexión o la fuente cambió: prueba la otra */ }
+  }
+  return d;
+}
+function usdTxt(n) { return 'US$' + Number(n).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+// "16.66", "16,66", "1,234.56" o "1.234,56" -> número en dólares (con centavos).
+function valorDolar(s) {
+  s = String(s).replace(/[^\d.,]/g, '');
+  const ult = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  if (ult < 0) return Number(s);
+  const dec = s.length - ult - 1;
+  if (dec === 3 && !(s.includes('.') && s.includes(','))) return Number(s.replace(/[.,]/g, ''));
+  return Number(s.slice(0, ult).replace(/[.,]/g, '') + '.' + s.slice(ult + 1));
+}
 const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-const RELLENO_FRASE = new Set(['hoy', 'ayer', 'antier', 'anteayer', 'gaste', 'pague', 'compre', 'me', 'se', 'fueron', 'fue', 'en', 'de', 'del', 'por', 'con', 'mi', 'plata', 'dinero', 'pesos', 'peso', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'y', 'para', 'que', 'lo', 'le', 'eso', 'esto', 'anote', 'anota', 'gasto', 'como', 'mas', 'o', 'menos', 'a', 'al', 'pagaron', 'llego', 'llegaron', 'recibi', 'consignaron', 'giraron', 'dieron', 'gane', 'cobre', 'pase', 'envie', 'mande']);
+const RELLENO_FRASE = new Set(['hoy', 'otro', 'otra', 'otros', 'otras', 'ayer', 'antier', 'anteayer', 'gaste', 'pague', 'compre', 'me', 'se', 'fueron', 'fue', 'en', 'de', 'del', 'por', 'con', 'mi', 'plata', 'dinero', 'pesos', 'peso', 'un', 'una', 'unos', 'unas', 'el', 'la', 'los', 'las', 'y', 'para', 'que', 'lo', 'le', 'eso', 'esto', 'anote', 'anota', 'gasto', 'como', 'mas', 'o', 'menos', 'a', 'al', 'pagaron', 'llego', 'llegaron', 'recibi', 'consignaron', 'giraron', 'dieron', 'gane', 'cobre', 'pase', 'envie', 'mande']);
 const RE_FRASE_INGRESO = /\b(me pagaron|me llego|me llegaron|recibi|me consignaron|me giraron|me dieron|gane|cobre|ingreso)\b/;
 const RE_FRASE_AJENA = /\b(plata|dinero) de (mi |mis )?(papa|mama|papas|familia)\b|\bcon lo que me dio (mi )?(papa|mama)\b/;
 
@@ -906,7 +939,9 @@ function fechaMenos(dias) { const d = new Date(); d.setDate(d.getDate() - dias);
 function entenderFrase(texto) {
   const n = norm(texto).replace(/(\d)\s*k\b/g, '$1 k').replace(/\$/g, '');
   // Conserva puntos de miles ("26.000") antes de que norm los quite.
-  const crudo = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\$/g, '').replace(/(\d)\s*k\b/g, '$1 k');
+  const crudo = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bu\.?s\.?\s?\$\s?/g, ' usd ').replace(/\busd(?=\d)/g, 'usd ').replace(/(\d)(usd|dolares|dolar)\b/g, '$1 $2')
+    .replace(/\$/g, '').replace(/(\d)\s*k\b/g, '$1 k');
   const toks = crudo.replace(/[^a-z0-9.,&+ ]+/g, ' ').split(/\s+/).filter(Boolean).map(t => t.replace(/^[.,]+|[.,]+$/g, ''));
   const usados = new Set();
 
@@ -967,7 +1002,18 @@ function entenderFrase(texto) {
     if (!mejor || total > mejor.total) mejor = { total, grupo };
     i = j - 1;
   }
-  if (!mejor || mejor.total < 50) return { error: 'No entendí el valor. Escribe algo como «26 mil en perros».' };
+  // En dólares: "16.66 dólares", "USD 16,66", "US$16.66". El valor se pasa a pesos con la TRM.
+  let usd = null, tasa = null;
+  const iDolar = toks.findIndex(t => DOLAR.has(t));
+  if (iDolar >= 0 && mejor) {
+    usd = Math.round(mejor.grupo.filter(i => nums[i]).reduce((s, i) => s + valorDolar(nums[i]) * (MIL.has(toks[i + 1]) ? 1000 : 1), 0) * 100) / 100;
+    const d = tasaDolar();
+    if (!d) return { error: 'Para anotar dólares necesito la tasa del día y no tengo internet. Conéctate e inténtalo otra vez.', sinTasa: true };
+    tasa = d.tasa;
+    mejor.total = usd * tasa;
+    toks.forEach((t, i) => { if (DOLAR.has(t)) usados.add(i); });
+  }
+  if (!mejor || mejor.total < 50) return { error: 'No entendí el valor. Escribe algo como «26 mil en perros» o «16.66 dólares en Minecraft».' };
   mejor.grupo.forEach(i => usados.add(i));
 
   const tipo = RE_FRASE_INGRESO.test(n) ? 'ingreso' : 'gasto';
@@ -985,13 +1031,14 @@ function entenderFrase(texto) {
     desc = desc.split(' ').map(w => original[w] || w).join(' ');
   }
   desc = desc.charAt(0).toUpperCase() + desc.slice(1);
-  return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena };
+  return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena, usd, tasa };
 }
 
-function anotarFrase(texto) {
+async function anotarFrase(texto) {
   texto = String(texto || '').trim();
   if (!texto) return;
-  const r = entenderFrase(texto);
+  let r = entenderFrase(texto);
+  if (r.sinTasa && await actualizarDolar(true)) r = entenderFrase(texto);
   if (r.error) { ui.ultimo = { error: r.error, texto }; render(); return; }
   if (r.ajena) { ui.ultimo = { error: `No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`, texto }; render(); return; }
   // Un valor raro (más del doble de lo que ganas, o más de 2 millones) se confirma antes de guardarlo.
@@ -1000,6 +1047,7 @@ function anotarFrase(texto) {
     ui.ultimo = { error: `No lo anoté. Escríbelo de nuevo, por ejemplo «48.275 en minecraft».`, texto }; render(); return;
   }
   const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
+  if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; }
   db.movimientos.push(m);
   guardar();
   ui.mes = mesDe(m.fecha);
@@ -1016,7 +1064,7 @@ function tarjetaUltimo() {
   if (!m) return '';
   const cuando = m.fecha === hoy() ? 'hoy' : m.fecha === fechaMenos(1) ? 'ayer' : fechaCorta(m.fecha);
   return `<div class="nota bien rapido-res">
-    <span>Anoté <b>${f(m.monto)}</b> ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando}</span>
+    <span>Anoté <b>${f(m.monto)}</b>${m.usd ? ` (${usdTxt(m.usd)} a ${f(m.tasa)})` : ''} ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando}</span>
     <span class="rapido-acc"><button type="button" class="btn" data-acc="editar" data-id="${esc(m.id)}">Cambiar</button><button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>
   </div>`;
 }
@@ -1105,6 +1153,8 @@ function abrirMovimiento(id) {
     let c = tipo === 'gasto' ? (fd.get('cat') || categorizar(desc)) : 'ingreso';
     const fecha = fd.get('fecha') || hoy();
     if (id) {
+      // Si era en dólares y corriges los pesos (p. ej. con lo que cobró el banco), la tasa queda la real.
+      if (m.usd && valor !== m.monto) m.tasa = Math.round(valor / m.usd * 100) / 100;
       Object.assign(m, { tipo, monto: valor, cat: c, desc, fecha });
       if (fd.get('todos') && tipo === 'gasto') aplicarATodos(k, c);
     } else {
@@ -1403,22 +1453,31 @@ function entenderAviso(texto, creado) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim();
   // Nu escribe «Enviaste $100,00» pero también «Recibiste 100,00 en tu cuenta» (sin $): sin $, solo cuenta un valor con centavos.
   const mm = t.match(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/) || t.match(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?![\d.,])/);
-  if (!mm) return null; // sin valor: es publicidad o un aviso de otra cosa
-  const monto = Math.round(Number(mm[1].replace(/\./g, '')) + (mm[2] ? Number('0.' + mm[2]) : 0));
+  // Una compra en dólares: «USD 16,66», «US$16.66» o «16,66 dólares». Se pasa a pesos con la TRM.
+  const mu = t.match(/(?:\bUSD|\bUS\$|\bU\$S)\s?(\d[\d.,]*\d|\d)/i) || t.match(/(\d[\d.,]*\d|\d)\s?(?:USD|d[oó]lares)\b/i);
+  let usd = null, tasa = null;
+  if (mu) {
+    const d = tasaDolar();
+    if (!d) return { sinTasa: true };
+    usd = valorDolar(mu[1]); tasa = Math.round(d.tasa * 100) / 100;
+  }
+  if (!mm && !mu) return null; // sin valor: es publicidad o un aviso de otra cosa
+  const monto = mu ? Math.round(usd * tasa) : Math.round(Number(mm[1].replace(/\./g, '')) + (mm[2] ? Number('0.' + mm[2]) : 0));
   if (!monto) return null;
+  const mv = mu || mm;
   const n = norm(t);
   // Lo que no es plata que sale o entra de tu sueldo.
   if (/(rechaz|no pudimos|no se pudo|fallid|declinad|cajita|guardaste|rendimiento|generaron|intereses|codigo|clave)/.test(n)) return null;
   const ingreso = /(recibiste|te (enviaron|llego|llegaron|consignaron|transfirieron)|reembolso|devolucion|abono a tu)/.test(n);
   const envio = /(enviaste|transferiste|le enviaste)/.test(n);
   // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
-  const sinValor = (t.slice(0, mm.index) + ' ' + t.slice(mm.index + mm[0].length)).replace(/\s+/g, ' ');
+  const sinValor = (t.slice(0, mv.index) + ' ' + t.slice(mv.index + mv[0].length)).replace(/\s+/g, ' ');
   const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu)\b|[|.!?$]|$)/i) || [])[1] || '';
   let desc = nombreAviso(limpiarDesc(quien.trim())).slice(0, 60);
   if (envio && desc) desc = 'Enviaste a ' + desc;
   else if (ingreso && desc) desc = 'Recibiste de ' + desc;
   if (!desc) desc = ingreso ? 'Ingreso' : 'Compra con Nu';
-  return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado };
+  return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado, usd, tasa };
 }
 
 function tituloNombre(s) {
@@ -1457,10 +1516,12 @@ async function leerBuzon() {
   nubeCambiar({ buzon: 'ok' });
   const avisos = (await r.json()).filter(i => !i.pull_request && TITULO_AVISO.test(i.title || ''));
   if (!avisos.length) return;
-  const nuevos = [];
+  if (avisos.some(i => /usd|us\$|d[oó]lar/i.test(i.body || ''))) await actualizarDolar();
+  const nuevos = [], esperan = new Set();
   for (const i of avisos) {
     if (db.movimientos.some(m => m.aviso === i.number)) continue;
     const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
+    if (a && a.sinTasa) { esperan.add(i.number); continue; } // en dólares y sin tasa: se queda para la próxima
     if (!a || esIgnorada(a.desc)) continue;
     // El mismo pago avisado dos veces, o uno que ya anotaste tú a mano.
     const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && (
@@ -1468,6 +1529,7 @@ async function leerBuzon() {
       ((m.origen === 'frase' || m.origen === 'manual') && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)));
     if (repetido) continue;
     const m = { id: nuevoId(), tipo: a.tipo, monto: a.monto, cat: a.cat, desc: a.desc, fecha: a.fecha, origen: 'aviso', aviso: i.number, creado: a.creado };
+    if (a.usd) { m.usd = a.usd; m.tasa = a.tasa; }
     db.movimientos.push(m); nuevos.push(m);
   }
   if (nuevos.length) {
@@ -1479,6 +1541,7 @@ async function leerBuzon() {
     toast(nuevos.length === 1 ? `Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}` : `Anoté ${nuevos.length} movimientos de tus avisos de Nu`);
   }
   for (const i of avisos) {
+    if (esperan.has(i.number)) continue;
     await gh(cfg.token, `/repos/${cfg.repo}/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) }).catch(() => {});
   }
 }
@@ -1694,6 +1757,7 @@ irA(location.hash);
 }
 
 revisarNube();
+actualizarDolar();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') revisarNube();
   else if (tSubida) { clearTimeout(tSubida); tSubida = null; subirNube(); }
