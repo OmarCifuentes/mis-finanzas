@@ -543,7 +543,7 @@ function leerTexto(texto) {
 
     let tipo = 'gasto';
     let incluir = true;
-    let nota = '';
+    let nota = '', ajusta = null;
     // En la cuenta de ahorros cada valor trae su signo: lo que sale (-) es gasto y lo que entra (+) es ingreso.
     if (modoCuenta) tipo = neg ? 'gasto' : 'ingreso';
     else if (RE_PAGO_TARJETA.test(desc)) { incluir = false; nota = 'Pago a la tarjeta'; tipo = 'ingreso'; }
@@ -555,6 +555,10 @@ function leerTexto(texto) {
       const dias = x => new Date(x + 'T12:00').getTime() / 864e5;
       const par = aMano.find(m => !emparejados.has(m.id) && m.monto === valor && Math.abs(dias(m.fecha) - dias(fe.fecha)) <= 3);
       if (par && (modoCuenta ? neg : true)) { emparejados.add(par.id); incluir = false; nota = 'Ya lo anotaste a mano'; }
+      else if (!modoCuenta || neg) {
+        const est = parDolar(valor, fe.fecha, emparejados);
+        if (est) { emparejados.add(est.id); incluir = false; ajusta = est.id; nota = `Lo anotaste en dólares (${usdTxt(est.usd)}): lo ajusto a este cobro`; }
+      }
     }
     if (vistos.has(k)) continue;
     vistos.add(k);
@@ -569,7 +573,7 @@ function leerTexto(texto) {
     if (tipo === 'gasto') { c = categorizar(desc); if (c === 'otros' && envio) c = 'envios'; }
     if (incluir && esIgnorada(desc)) { incluir = false; nota = 'La desmarcaste antes'; }
 
-    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false });
+    filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false, ajusta });
   }
   // Un reembolso anula el cobro del mismo valor que vino antes (Nu lo hace mucho con Uber).
   const quitar = new Set();
@@ -904,10 +908,13 @@ const KEY_DOLAR = 'misFinanzas.dolar';
 function tasaDolar() {
   try { const d = JSON.parse(localStorage.getItem(KEY_DOLAR)); return d && d.tasa > 0 ? d : null; } catch { return null; }
 }
+// Primero el dólar de mercado, que se mueve durante el día (Coinbase); si no responde, la TRM oficial del día.
+// Es un estimado: cuando llega el cobro real de Nu (aviso o extracto), reemplaza al estimado.
 async function actualizarDolar(forzar) {
   const d = tasaDolar();
-  if (d && !forzar && Date.now() - d.ms < 6 * 3600 * 1000) return d;
+  if (d && !forzar && Date.now() - d.ms < 3600 * 1000) return d;
   const fuentes = [
+    async () => { const r = await fetch('https://api.coinbase.com/v2/exchange-rates?currency=USD'); const j = await r.json(); return Number(j.data.rates.COP); },
     async () => { const r = await fetch('https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=1&$order=vigenciadesde%20DESC'); const j = await r.json(); return Number(j[0].valor); },
     async () => { const r = await fetch('https://open.er-api.com/v6/latest/USD'); const j = await r.json(); return Number(j.rates.COP); },
   ];
@@ -918,6 +925,21 @@ async function actualizarDolar(forzar) {
     } catch { /* sin conexión o la fuente cambió: prueba la otra */ }
   }
   return d;
+}
+function parDolar(monto, fecha, excluir) {
+  const dia = x => new Date(x + 'T12:00').getTime() / 864e5;
+  let mejor = null;
+  for (const m of db.movimientos) {
+    if (!m.usd || m.cobroReal || m.tipo !== 'gasto' || (excluir && excluir.has(m.id))) continue;
+    if (Math.abs(dia(m.fecha) - dia(fecha)) > 3) continue;
+    const dif = Math.abs(m.monto - monto) / m.monto;
+    // Hasta 25 %: el banco usa su tasa y a veces suma IVA o comisión a compras en el exterior.
+    if (dif <= 0.25 && (!mejor || dif < mejor.dif)) mejor = { m, dif };
+  }
+  return mejor && mejor.m;
+}
+function ajustarCobro(m, monto) {
+  m.monto = monto; m.tasa = Math.round(monto / m.usd * 100) / 100; m.cobroReal = true;
 }
 function usdTxt(n) { return 'US$' + Number(n).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 // "16.66", "16,66", "1,234.56" o "1.234,56" -> número en dólares (con centavos).
@@ -985,6 +1007,16 @@ function entenderFrase(texto) {
     }
   }
 
+  // Tasa dicha en la frase ("16 dólares a 3.650"): se aparta para que no se confunda con el valor.
+  let tasaFrase = null;
+  if (toks.some(t => DOLAR.has(t))) {
+    for (let i = 0; i < toks.length - 1; i++) {
+      if (!/^(a|tasa|cambio)$/.test(toks[i]) || !nums[i + 1] || usados.has(i + 1)) continue;
+      const v = valorNum(nums[i + 1]);
+      if (v >= 1000 && v <= 20000) { tasaFrase = v; usados.add(i); usados.add(i + 1); if (/^(el|al|por)$/.test(toks[i + 2] || '') && DOLAR.has(toks[i + 3] || '')) { usados.add(i + 2); } break; }
+    }
+  }
+
   // Valor: el grupo de cifras más grande ("2 perros por 26 mil" -> 26.000)
   let mejor = null;
   for (let i = 0; i < toks.length; i++) {
@@ -1007,8 +1039,8 @@ function entenderFrase(texto) {
   const iDolar = toks.findIndex(t => DOLAR.has(t));
   if (iDolar >= 0 && mejor) {
     usd = Math.round(mejor.grupo.filter(i => nums[i]).reduce((s, i) => s + valorDolar(nums[i]) * (MIL.has(toks[i + 1]) ? 1000 : 1), 0) * 100) / 100;
-    const d = tasaDolar();
-    if (!d) return { error: 'Para anotar dólares necesito la tasa del día y no tengo internet. Conéctate e inténtalo otra vez.', sinTasa: true };
+    const d = tasaFrase ? { tasa: tasaFrase } : tasaDolar();
+    if (!d) return { error: 'Para anotar dólares necesito la tasa del día y no tengo internet. Conéctate e inténtalo otra vez, o di la tasa: «16 dólares a 3.600».', sinTasa: true };
     tasa = d.tasa;
     mejor.total = usd * tasa;
     toks.forEach((t, i) => { if (DOLAR.has(t)) usados.add(i); });
@@ -1031,13 +1063,14 @@ function entenderFrase(texto) {
     desc = desc.split(' ').map(w => original[w] || w).join(' ');
   }
   desc = desc.charAt(0).toUpperCase() + desc.slice(1);
-  return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena, usd, tasa };
+  return { tipo, monto: Math.round(mejor.total), fecha, desc: desc.slice(0, 80), cat, ajena, usd, tasa, tasaPropia: !!tasaFrase };
 }
 
 async function anotarFrase(texto) {
   texto = String(texto || '').trim();
   if (!texto) return;
   let r = entenderFrase(texto);
+  if (r.usd && !r.tasaPropia) { await actualizarDolar(); r = entenderFrase(texto); }
   if (r.sinTasa && await actualizarDolar(true)) r = entenderFrase(texto);
   if (r.error) { ui.ultimo = { error: r.error, texto }; render(); return; }
   if (r.ajena) { ui.ultimo = { error: `No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`, texto }; render(); return; }
@@ -1047,7 +1080,7 @@ async function anotarFrase(texto) {
     ui.ultimo = { error: `No lo anoté. Escríbelo de nuevo, por ejemplo «48.275 en minecraft».`, texto }; render(); return;
   }
   const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
-  if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; }
+  if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; if (r.tasaPropia) m.cobroReal = true; }
   db.movimientos.push(m);
   guardar();
   ui.mes = mesDe(m.fecha);
@@ -1517,7 +1550,7 @@ async function leerBuzon() {
   const avisos = (await r.json()).filter(i => !i.pull_request && TITULO_AVISO.test(i.title || ''));
   if (!avisos.length) return;
   if (avisos.some(i => /usd|us\$|d[oó]lar/i.test(i.body || ''))) await actualizarDolar();
-  const nuevos = [], esperan = new Set();
+  const nuevos = [], corregidos = [], esperan = new Set();
   for (const i of avisos) {
     if (db.movimientos.some(m => m.aviso === i.number)) continue;
     const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
@@ -1528,17 +1561,24 @@ async function leerBuzon() {
       (m.origen === 'aviso' && Math.abs((m.creado || 0) - a.creado) < 180000) ||
       ((m.origen === 'frase' || m.origen === 'manual') && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)));
     if (repetido) continue;
+    // El cobro real en pesos de algo que anotaste en dólares: se corrige ese, no se anota otro.
+    const estimado = a.tipo === 'gasto' && !a.usd ? parDolar(a.monto, a.fecha) : null;
+    if (estimado) { ajustarCobro(estimado, a.monto); estimado.aviso = i.number; corregidos.push(estimado); continue; }
+    // Un aviso en dólares de algo que ya anotaste en dólares.
+    if (a.usd && db.movimientos.some(m => m.usd === a.usd && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)) continue;
     const m = { id: nuevoId(), tipo: a.tipo, monto: a.monto, cat: a.cat, desc: a.desc, fecha: a.fecha, origen: 'aviso', aviso: i.number, creado: a.creado };
     if (a.usd) { m.usd = a.usd; m.tasa = a.tasa; }
     db.movimientos.push(m); nuevos.push(m);
   }
-  if (nuevos.length) {
+  if (nuevos.length || corregidos.length) {
     guardar();
     clearTimeout(tSubida); tSubida = null;
     await subirNube();
     if (!nubeCfg() || nubeCfg().error) return; // si no quedó guardado en GitHub, los avisos se quedan para la próxima
     if (!modal.open) render();
-    toast(nuevos.length === 1 ? `Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}` : `Anoté ${nuevos.length} movimientos de tus avisos de Nu`);
+    if (corregidos.length === 1 && !nuevos.length) toast(`Ajusté ${corregidos[0].desc} a lo que cobró Nu: ${f(corregidos[0].monto)}`);
+    else if (nuevos.length + corregidos.length === 1) toast(`Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}`);
+    else toast(`Anoté ${nuevos.length} y ajusté ${corregidos.length} con tus avisos de Nu`);
   }
   for (const i of avisos) {
     if (esperan.has(i.number)) continue;
@@ -1688,6 +1728,7 @@ function guardarImportados() {
     if (x.cambiada && x.tipo === 'gasto') recordar(clave(x.desc), x.cat);
     if (x.desmarcada && !x.incluir) recordar(clave(x.desc), 'ignorar');
     if (x.remarcada && x.incluir) db.reglas = db.reglas.filter(r => !(r.cat === 'ignorar' && r.patron === clave(x.desc)));
+    if (x.ajusta && !x.incluir) { const m = db.movimientos.find(y => y.id === x.ajusta); if (m) ajustarCobro(m, x.monto); continue; }
     if (!x.incluir) continue;
     db.movimientos.push({ id: nuevoId(), tipo: x.tipo, monto: x.monto, cat: x.tipo === 'gasto' ? x.cat : 'ingreso', desc: x.desc, fecha: x.fecha, origen: 'extracto', creado: Date.now() });
     n++;
