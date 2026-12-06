@@ -1401,7 +1401,8 @@ function fechaLocal(ms) {
 
 function entenderAviso(texto, creado) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim();
-  const mm = t.match(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/);
+  // Nu escribe «Enviaste $100,00» pero también «Recibiste 100,00 en tu cuenta» (sin $): sin $, solo cuenta un valor con centavos.
+  const mm = t.match(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/) || t.match(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?![\d.,])/);
   if (!mm) return null; // sin valor: es publicidad o un aviso de otra cosa
   const monto = Math.round(Number(mm[1].replace(/\./g, '')) + (mm[2] ? Number('0.' + mm[2]) : 0));
   if (!monto) return null;
@@ -1412,12 +1413,32 @@ function entenderAviso(texto, creado) {
   const envio = /(enviaste|transferiste|le enviaste)/.test(n);
   // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
   const sinValor = (t.slice(0, mm.index) + ' ' + t.slice(mm.index + mm[0].length)).replace(/\s+/g, ' ');
-  const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las)\b|[|.!?$]|$)/i) || [])[1] || '';
-  let desc = limpiarDesc(quien.trim()).slice(0, 60);
+  const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu)\b|[|.!?$]|$)/i) || [])[1] || '';
+  let desc = nombreAviso(limpiarDesc(quien.trim())).slice(0, 60);
   if (envio && desc) desc = 'Enviaste a ' + desc;
   else if (ingreso && desc) desc = 'Recibiste de ' + desc;
   if (!desc) desc = ingreso ? 'Ingreso' : 'Compra con Nu';
   return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado };
+}
+
+function tituloNombre(s) {
+  return s.toLowerCase().replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase());
+}
+
+// Nu tapa el nombre al que le envías («ELI*** AND***** MAR*******»). Si ya está completo en tus movimientos
+// (por un extracto o porque esa persona te envió antes), se usa ese; si no, queda «Eli… And… Mar…».
+function nombreAviso(nombre) {
+  if (!nombre.includes('*')) return nombre === nombre.toUpperCase() ? tituloNombre(nombre) : nombre;
+  const partes = nombre.split(' ').filter(Boolean).map(w => ({ ini: norm(w.replace(/\*+$/, '')), tapada: w.includes('*') }));
+  const encaja = (cand) => {
+    const ws = norm(cand).split(' ');
+    return ws.length >= partes.length && partes.every((p, i) => p.tapada ? ws[i].startsWith(p.ini) : ws[i] === p.ini);
+  };
+  for (const m of db.movimientos.slice().reverse()) {
+    const cand = String(m.desc || '').replace(/^(enviaste a|recibiste de)\s+/i, '');
+    if (cand !== m.desc && !cand.includes('*') && encaja(cand)) return nombreAviso(cand);
+  }
+  return partes.map((p, i) => { const w = nombre.split(' ').filter(Boolean)[i].replace(/\*+$/, ''); return tituloNombre(w) + (p.tapada ? '…' : ''); }).join(' ');
 }
 
 // Un envío a una persona va a «Envíos», salvo que le hayas enseñado otra categoría (p. ej. Ana Valencia → comida).
