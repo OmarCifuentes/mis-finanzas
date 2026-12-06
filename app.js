@@ -1307,6 +1307,7 @@ async function revisarNube(manual) {
     if (nube > local) adoptar(remoto.datos);
     else if (nube < local) { nubeCambiar({ sha: remoto.sha }); await subirNube(); }
     else nubeCambiar({ sha: remoto.sha, ultima: Date.now(), error: '' });
+    if (nubeCfg() && !nubeCfg().error) await leerBuzon();
     if (manual) toast(nubeCfg()?.error ? 'No se pudo sincronizar' : 'Todo al día');
   } catch (e) {
     nubeCambiar({ error: mensajeNube(e) });
@@ -1378,11 +1379,87 @@ function tarjetaNube() {
     <h2>Copia en tu GitHub</h2>
     <p class="small">Conectado a <b>${esc(cfg.repo)}</b>. Última copia: ${esc(cuandoFue(cfg.ultima))}.</p>
     ${cfg.error ? `<p class="nota alerta">${esc(cfg.error)}</p>` : ''}
+    ${cfg.buzon === 'sin-permiso' ? `<p class="small muted">Para que tus compras de Nu se anoten solas, la llave necesita también el permiso «Issues: Read and write».</p>` : cfg.buzon === 'ok' ? `<p class="small muted">Los avisos de Nu se anotan solos.</p>` : ''}
     <div class="acciones" style="justify-content:flex-start">
       <button type="button" class="btn" data-acc="sincronizar">Sincronizar ahora</button>
       <button type="button" class="btn" data-acc="desconectar-nube">Desconectar</button>
     </div>
   </section>`;
+}
+
+/* ---------------- Avisos de Nu (buzón en GitHub) ---------------- */
+// Una app del celular (MacroDroid) deja cada notificación de Nu como un «issue» titulado
+// «Aviso Nu» en tu depósito privado. Aquí se leen, se anotan y se cierran.
+
+const TITULO_AVISO = /^aviso nu/i;
+
+function diaNum(fecha) { const { y, m, d } = partes(fecha); return Date.UTC(y, m - 1, d) / 864e5; }
+function fechaLocal(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function entenderAviso(texto, creado) {
+  const t = String(texto || '').replace(/\s+/g, ' ').trim();
+  const mm = t.match(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/);
+  if (!mm) return null; // sin valor: es publicidad o un aviso de otra cosa
+  const monto = Math.round(Number(mm[1].replace(/\./g, '')) + (mm[2] ? Number('0.' + mm[2]) : 0));
+  if (!monto) return null;
+  const n = norm(t);
+  // Lo que no es plata que sale o entra de tu sueldo.
+  if (/(rechaz|no pudimos|no se pudo|fallid|declinad|cajita|guardaste|rendimiento|generaron|intereses|codigo|clave)/.test(n)) return null;
+  const ingreso = /(recibiste|te (enviaron|llego|llegaron|consignaron|transfirieron)|reembolso|devolucion|abono a tu)/.test(n);
+  const envio = /(enviaste|transferiste|le enviaste)/.test(n);
+  // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
+  const sinValor = (t.slice(0, mm.index) + ' ' + t.slice(mm.index + mm[0].length)).replace(/\s+/g, ' ');
+  const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las)\b|[|.!?$]|$)/i) || [])[1] || '';
+  let desc = limpiarDesc(quien.trim()).slice(0, 60);
+  if (envio && desc) desc = 'Enviaste a ' + desc;
+  else if (ingreso && desc) desc = 'Recibiste de ' + desc;
+  if (!desc) desc = ingreso ? 'Ingreso' : 'Compra con Nu';
+  return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado };
+}
+
+// Un envío a una persona va a «Envíos», salvo que le hayas enseñado otra categoría (p. ej. Ana Valencia → comida).
+function catEnvio(desc) {
+  const k = clave(desc);
+  const propia = db.reglas.find(r => r.patron === k && r.cat !== 'ignorar' && db.categorias.some(c => c.id === r.cat));
+  return propia ? propia.cat : 'envios';
+}
+
+async function leerBuzon() {
+  const cfg = nubeCfg();
+  if (!cfg) return;
+  const r = await gh(cfg.token, `/repos/${cfg.repo}/issues?state=open&per_page=100&sort=created&direction=asc`);
+  if (r.status === 403 || r.status === 404 || r.status === 410) { nubeCambiar({ buzon: 'sin-permiso' }); return; }
+  if (!r.ok) throw await errorNube(r);
+  nubeCambiar({ buzon: 'ok' });
+  const avisos = (await r.json()).filter(i => !i.pull_request && TITULO_AVISO.test(i.title || ''));
+  if (!avisos.length) return;
+  const nuevos = [];
+  for (const i of avisos) {
+    if (db.movimientos.some(m => m.aviso === i.number)) continue;
+    const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
+    if (!a || esIgnorada(a.desc)) continue;
+    // El mismo pago avisado dos veces, o uno que ya anotaste tú a mano.
+    const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && (
+      (m.origen === 'aviso' && Math.abs((m.creado || 0) - a.creado) < 180000) ||
+      ((m.origen === 'frase' || m.origen === 'manual') && Math.abs(diaNum(m.fecha) - diaNum(a.fecha)) <= 1)));
+    if (repetido) continue;
+    const m = { id: nuevoId(), tipo: a.tipo, monto: a.monto, cat: a.cat, desc: a.desc, fecha: a.fecha, origen: 'aviso', aviso: i.number, creado: a.creado };
+    db.movimientos.push(m); nuevos.push(m);
+  }
+  if (nuevos.length) {
+    guardar();
+    clearTimeout(tSubida); tSubida = null;
+    await subirNube();
+    if (!nubeCfg() || nubeCfg().error) return; // si no quedó guardado en GitHub, los avisos se quedan para la próxima
+    if (!modal.open) render();
+    toast(nuevos.length === 1 ? `Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}` : `Anoté ${nuevos.length} movimientos de tus avisos de Nu`);
+  }
+  for (const i of avisos) {
+    await gh(cfg.token, `/repos/${cfg.repo}/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) }).catch(() => {});
+  }
 }
 
 /* ---------------- Render y eventos ---------------- */
