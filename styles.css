@@ -478,3 +478,6 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .card.efectivo h2 { margin-bottom: 6px; }
 .card.efectivo .rapido-fila { margin-top: 10px; }
 .lista-anotado { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: .92rem; }
+.card.dudosos .dudoso { border-top: 1px solid var(--track); padding-top: 10px; margin-top: 10px; }
+.card.dudosos .dudoso p { margin: 0 0 8px; }
+.card.dudosos .rapido-acc { flex-wrap: wrap; }

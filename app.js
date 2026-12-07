@@ -74,6 +74,7 @@ function dbVacia() {
     plan: 1,
     movimientos: [],
     reglas: [],
+    avisosDudosos: [],
     ejemplo: false,
   };
 }
@@ -699,6 +700,8 @@ function vInicio() {
   const dias = diasEnMes(ui.mes);
   const diaHoy = partes(hoy()).d;
   let html = avisoEjemplo() + cajaRapida() + mesNav();
+  const nd = (db.avisosDudosos || []).length;
+  if (nd) html += `<a class="nota ojo" href="#movimientos" style="display:block;text-decoration:none;color:inherit">${nd === 1 ? 'Hay un aviso de Nu' : `Hay ${nd} avisos de Nu`} que no anoté porque no lo entendí. Míralo en Movimientos.</a>`;
 
   if (!db.movimientos.length) {
     return html + `<div class="card vacio">
@@ -797,7 +800,7 @@ function vMovimientos() {
   if (q) ms = ms.filter(m => norm(m.desc).includes(q));
   ms.sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
 
-  let html = avisoEjemplo() + tarjetaEfectivo() + mesNav();
+  let html = avisoEjemplo() + tarjetaDudosos() + tarjetaEfectivo() + mesNav();
   html += `<div class="filtros">
     <input type="search" id="busca" placeholder="Buscar" value="${esc(ui.busca)}" aria-label="Buscar por descripción">
     <select id="filtroCat" aria-label="Filtrar por categoría">
@@ -820,6 +823,37 @@ function vMovimientos() {
     html += filaMov(m);
   }
   return html;
+}
+
+function tarjetaDudosos() {
+  const L = db.avisosDudosos || [];
+  if (!L.length) return '';
+  return `<section class="card dudosos" aria-label="Avisos de Nu que no anoté">
+    <h2>Avisos de Nu que no anoté</h2>
+    <p class="small muted">Traen un valor, pero no dicen claramente que enviaste, recibiste, compraste o sacaste plata. Si alguno fue plata tuya, anótalo con un toque.</p>
+    ${L.map((x, k) => `<div class="dudoso">
+      <p class="small">«${esc(x.texto)}» · ${esc(fechaCorta(fechaLocal(x.creado)))}</p>
+      <div class="rapido-acc">
+        <button type="button" class="btn" data-acc="dudoso-gasto" data-i="${k}">Gasté ${f(x.monto)}</button>
+        <button type="button" class="btn" data-acc="dudoso-ingreso" data-i="${k}">Me entró</button>
+        <button type="button" class="btn" data-acc="dudoso-quitar" data-i="${k}">No era nada</button>
+      </div>
+    </div>`).join('')}
+  </section>`;
+}
+
+function anotarDudoso(k, tipo) {
+  const x = (db.avisosDudosos || [])[k];
+  if (!x) return;
+  const a = entenderAviso(x.texto, x.creado, true) || {};
+  const m = { id: nuevoId(), tipo, monto: x.monto, cat: tipo === 'ingreso' ? 'ingreso' : (a.cat && a.cat !== 'ingreso' ? a.cat : 'otros'),
+    desc: tipo === 'ingreso' ? (a.tipo === 'ingreso' ? a.desc : 'Ingreso') : (a.tipo === 'gasto' ? a.desc : 'Compra con Nu'),
+    fecha: fechaLocal(x.creado), origen: 'aviso', aviso: x.n, creado: x.creado };
+  if (a.retiro && tipo === 'gasto') { m.retiro = true; m.cat = 'efectivo'; }
+  db.movimientos.push(m);
+  db.avisosDudosos.splice(k, 1);
+  guardar(); render();
+  toast(tipo === 'ingreso' ? `Anoté ${f(m.monto)} como ingreso` : `Anoté ${f(m.monto)} en ${nombreCat(m.cat)}`);
 }
 
 function tarjetaEfectivo() {
@@ -1734,7 +1768,11 @@ function fechaLocal(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function entenderAviso(texto, creado) {
+// Solo se anota un aviso que dice que la plata se movió. La publicidad de Nu se descarta.
+const RE_MOVIMIENTO_NU = /\b(enviaste|le enviaste|transferiste|recibiste|te llego|te llegaron|te enviaron|te consignaron|te transfirieron|compraste|hiciste una compra|tu compra|compra (?:en|de|por|con|aprobada|realizada|exitosa)|pagaste|hiciste un pago|tu pago|pago (?:en|a|de|por|aprobado|realizado|exitoso)|retiraste|sacaste|debitamos|se debito|reembolso|devolucion|abonamos|abono a tu)\b/;
+const RE_PROMO_NU = /\b(hasta|gana|ganas|ganar|ganadores?|bonos?|premios?|sorteos?|participa|participar|promo|promocion|descuentos?|cashback|invita|invitar|referidos?|conoce mas|aprovecha|ofertas?|nuvidad)\b/;
+
+function entenderAviso(texto, creado, forzar = false) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim();
   // Nu escribe «Enviaste $100,00» pero también «Recibiste 100,00 en tu cuenta» (sin $): sin $, solo cuenta un valor con centavos.
   const mm = t.match(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/) || t.match(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?![\d.,])/);
@@ -1753,11 +1791,15 @@ function entenderAviso(texto, creado) {
   const n = norm(t);
   // Lo que no es plata que sale o entra de tu sueldo.
   if (/(rechaz|no pudimos|no se pudo|fallid|declinad|cajita|guardaste|rendimiento|generaron|intereses|codigo|clave)/.test(n)) return null;
+  // Publicidad («habrá 6.000 ganadores de bonos de hasta $1.000.000»): el valor no es plata tuya.
+  if (!forzar && RE_PROMO_NU.test(n)) return null;
+  // Tiene un valor pero no dice que enviaste, recibiste, compraste, pagaste o sacaste: lo decides tú.
+  if (!forzar && !RE_MOVIMIENTO_NU.test(n)) return { dudoso: true, monto, texto: t, creado };
   const ingreso = /(recibiste|te (enviaron|llego|llegaron|consignaron|transfirieron)|reembolso|devolucion|abono a tu)/.test(n);
   const envio = /(enviaste|transferiste|le enviaste)/.test(n);
   // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
   const sinValor = (t.slice(0, mv.index) + ' ' + t.slice(mv.index + mv[0].length)).replace(/\s+/g, ' ');
-  const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu)\b|[|.!?$]|$)/i) || [])[1] || '';
+  const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b|en\b|a\b|de\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu|fue|ha sido)\b|[|.!?$]|$)/i) || [])[1] || '';
   // Sacar en un cajero, o pasarte plata a tu propio Nequi para sacarla: es efectivo, no un gasto todavía.
   const retiro = !ingreso && (/(retiraste|retiro|cajero|sacaste)/.test(n) || (envio && esTitular(quien)));
   let desc = nombreAviso(limpiarDesc(quien.trim())).slice(0, 60);
@@ -1765,6 +1807,8 @@ function entenderAviso(texto, creado) {
   if (envio && desc) desc = 'Enviaste a ' + desc;
   else if (ingreso && desc) desc = 'Recibiste de ' + desc;
   if (!desc) desc = ingreso ? 'Ingreso' : 'Compra con Nu';
+  // Un gasto mucho más grande que tu sueldo no se anota solo: puede ser un error de lectura.
+  if (!forzar && !ingreso && monto > 1.5 * Math.max(Number(db.ajustes.ingresoMensual) || 0, 500000)) return { dudoso: true, monto, texto: t, creado };
   return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado, usd, tasa };
 }
 
@@ -1814,10 +1858,17 @@ async function leerBuzon() {
   if (!avisos.length) return;
   if (avisos.some(i => /usd|us\$|d[oó]lar/i.test(i.body || ''))) await actualizarDolar();
   const nuevos = [], corregidos = [], esperan = new Set();
+  let dudosos = 0;
   for (const i of avisos) {
     if (db.movimientos.some(m => m.aviso === i.number)) continue;
     const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
     if (a && a.sinTasa) { esperan.add(i.number); continue; } // en dólares y sin tasa: se queda para la próxima
+    if (a && a.dudoso) {
+      db.avisosDudosos = db.avisosDudosos || [];
+      if (!db.avisosDudosos.some(x => x.n === i.number)) { db.avisosDudosos.unshift({ n: i.number, texto: a.texto, monto: a.monto, creado: a.creado }); dudosos++; }
+      db.avisosDudosos = db.avisosDudosos.slice(0, 15);
+      continue;
+    }
     if (!a || esIgnorada(a.desc)) continue;
     // El mismo pago avisado dos veces, o uno que ya anotaste tú a mano.
     const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && !m.efectivo && (
@@ -1834,13 +1885,14 @@ async function leerBuzon() {
     if (a.retiro) m.retiro = true;
     db.movimientos.push(m); nuevos.push(m);
   }
-  if (nuevos.length || corregidos.length) {
+  if (nuevos.length || corregidos.length || dudosos) {
     guardar();
     clearTimeout(tSubida); tSubida = null;
     await subirNube();
     if (!nubeCfg() || nubeCfg().error) return; // si no quedó guardado en GitHub, los avisos se quedan para la próxima
     if (!modal.open) render();
-    if (corregidos.length === 1 && !nuevos.length) toast(`Ajusté ${corregidos[0].desc} a lo que cobró Nu: ${f(corregidos[0].monto)}`);
+    if (dudosos && !nuevos.length && !corregidos.length) toast(dudosos === 1 ? 'Llegó un aviso de Nu que no entendí: míralo en Movimientos' : `Llegaron ${dudosos} avisos de Nu que no entendí: míralos en Movimientos`);
+    else if (corregidos.length === 1 && !nuevos.length) toast(`Ajusté ${corregidos[0].desc} a lo que cobró Nu: ${f(corregidos[0].monto)}`);
     else if (nuevos.length + corregidos.length === 1) toast(`Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}`);
     else toast(`Anoté ${nuevos.length} y ajusté ${corregidos.length} con tus avisos de Nu`);
   }
@@ -1895,6 +1947,9 @@ vista.addEventListener('click', async e => {
   else if (acc === 'mes-sig') { ui.mes = mesMover(ui.mes, 1); render(); }
   else if (acc === 'editar') abrirMovimiento(b.dataset.id);
   else if (acc === 'deshacer') { const ids = new Set(ui.ultimo?.ids || []); db.movimientos = db.movimientos.filter(x => !ids.has(x.id)); ui.ultimo = null; guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'dudoso-gasto') anotarDudoso(Number(b.dataset.i), 'gasto');
+  else if (acc === 'dudoso-ingreso') anotarDudoso(Number(b.dataset.i), 'ingreso');
+  else if (acc === 'dudoso-quitar') { db.avisosDudosos.splice(Number(b.dataset.i), 1); guardar(); render(); toast('Listo, lo quité'); }
   else if (acc === 'alternar-efectivo') {
     const ms = (ui.ultimo?.ids || []).map(id => db.movimientos.find(x => x.id === id)).filter(m => m && m.tipo === 'gasto' && !m.retiro && !m.usd && m.cat !== 'efectivo');
     const poner = !ms.every(m => m.efectivo);
