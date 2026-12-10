@@ -628,6 +628,7 @@ function leerTexto(texto) {
     let c = 'ingreso';
     if (tipo === 'gasto') { c = categorizar(desc); if (c === 'otros' && envio) c = 'envios'; }
     if (retiroImp) c = 'efectivo';
+    if (incluir && tipo === 'gasto' && (db.reembolsos || []).some(r => r.pendiente && r.monto === valor && diaNum(r.fecha) - diaNum(fe.fecha) >= 0 && diaNum(r.fecha) - diaNum(fe.fecha) <= 5)) { incluir = false; nota = 'Nu te la devolvió'; }
     if (incluir && esIgnorada(desc)) { incluir = false; nota = 'La desmarcaste antes'; }
 
     filas.push({ fecha: fe.fecha, desc, monto: valor, tipo, cat: c, incluir, nota, cambiada: false, ajusta, retiro: retiroImp });
@@ -832,7 +833,7 @@ function tarjetaDudosos() {
     <h2>Avisos de Nu que no anoté</h2>
     <p class="small muted">Traen un valor, pero no dicen claramente que enviaste, recibiste, compraste o sacaste plata. Si alguno fue plata tuya, anótalo con un toque.</p>
     ${L.map((x, k) => `<div class="dudoso">
-      <p class="small">«${esc(x.texto)}» · ${esc(fechaCorta(fechaLocal(x.creado)))}</p>
+      <p class="small">${x.motivo === 'ignorada' ? `Antes marcaste «${esc(clave(x.desc || ''))}» para no contarlo (p. ej. si era con plata de tu papá). ¿Esta vez fue tuyo? ` : ''}«${esc(x.texto)}» · ${esc(fechaCorta(fechaLocal(x.creado)))}</p>
       <div class="rapido-acc">
         <button type="button" class="btn" data-acc="dudoso-gasto" data-i="${k}">Gasté ${f(x.monto)}</button>
         <button type="button" class="btn" data-acc="dudoso-ingreso" data-i="${k}">Me entró</button>
@@ -1795,14 +1796,17 @@ function entenderAviso(texto, creado, forzar = false) {
   if (!forzar && RE_PROMO_NU.test(n)) return null;
   // Tiene un valor pero no dice que enviaste, recibiste, compraste, pagaste o sacaste: lo decides tú.
   if (!forzar && !RE_MOVIMIENTO_NU.test(n)) return { dudoso: true, monto, texto: t, creado };
-  const ingreso = /(recibiste|te (enviaron|llego|llegaron|consignaron|transfirieron)|reembolso|devolucion|abono a tu)/.test(n);
+  // «Te hicimos una devolución por $3.913 · Reversamos esta compra»: no es plata nueva, cancela una compra.
+  if (/(devolucion|reembolso|reversamos|reversion|reverso)/.test(n)) return { reembolso: true, monto, fecha: fechaLocal(creado), creado };
+  const ingreso = /(recibiste|te (enviaron|llego|llegaron|consignaron|transfirieron)|abono a tu)/.test(n);
   const envio = /(enviaste|transferiste|le enviaste)/.test(n);
   // El comercio o la persona: lo que va después de «en», «a» o «de», antes o después del valor.
   const sinValor = (t.slice(0, mv.index) + ' ' + t.slice(mv.index + mv[0].length)).replace(/\s+/g, ' ');
   const quien = (sinValor.match(/\b(?:en|a|de|para)\s+(?!tu\b|tus\b|su\b|sus\b|la\b|las\b|en\b|a\b|de\b)([^|.!?$]+?)(?=\s+(?:con|desde|por|el|hoy|ayer|a las|en su|en tu|fue|ha sido)\b|[|.!?$]|$)/i) || [])[1] || '';
   // Sacar en un cajero, o pasarte plata a tu propio Nequi para sacarla: es efectivo, no un gasto todavía.
   const retiro = !ingreso && (/(retiraste|retiro|cajero|sacaste)/.test(n) || (envio && esTitular(quien)));
-  let desc = nombreAviso(limpiarDesc(quien.trim())).slice(0, 60);
+  // Personas: el nombre tapado se busca en tus movimientos. Comercios («DLO UBER*RIDES»): el asterisco es parte del nombre.
+  let desc = ((envio || ingreso) ? nombreAviso(limpiarDesc(quien.trim())) : limpiarComercio(quien)).slice(0, 60);
   if (retiro) return { tipo: 'gasto', monto, desc: envio ? 'Te pasaste a tu Nequi' : 'Sacaste efectivo', cat: 'efectivo', fecha: fechaLocal(creado), creado, retiro: true };
   if (envio && desc) desc = 'Enviaste a ' + desc;
   else if (ingreso && desc) desc = 'Recibiste de ' + desc;
@@ -1810,6 +1814,14 @@ function entenderAviso(texto, creado, forzar = false) {
   // Un gasto mucho más grande que tu sueldo no se anota solo: puede ser un error de lectura.
   if (!forzar && !ingreso && monto > 1.5 * Math.max(Number(db.ajustes.ingresoMensual) || 0, 500000)) return { dudoso: true, monto, texto: t, creado };
   return { tipo: ingreso ? 'ingreso' : 'gasto', monto, desc, cat: ingreso ? 'ingreso' : envio ? catEnvio(desc) : categorizar(desc), fecha: fechaLocal(creado), creado, usd, tasa };
+}
+
+// «DLO UBER*RIDES» -> «Uber Rides». Quita el intermediario de pago y deja el comercio legible.
+function limpiarComercio(s) {
+  s = limpiarDesc(String(s || '').trim())
+    .replace(/^(?:dlo|dl|payu|mp|mercpago|epayco|wompi|pse)\s*\*\s*|^(?:dlo|dl)\s+/i, '')
+    .replace(/\*/g, ' ').replace(/\s+/g, ' ').trim();
+  return s === s.toUpperCase() ? tituloNombre(s) : s;
 }
 
 // ¿El nombre (completo o tapado: «OMA*** DAR***») es el tuyo? Tu nombre lo aprende la app al leer un extracto.
@@ -1840,6 +1852,14 @@ function nombreAviso(nombre) {
   return partes.map((p, i) => { const w = nombre.split(' ').filter(Boolean)[i].replace(/\*+$/, ''); return tituloNombre(w) + (p.tapada ? '…' : ''); }).join(' ');
 }
 
+// Una devolución guardada que cancela esta compra (misma plata, la compra hasta 5 días antes). Se usa una sola vez.
+function usarReembolso(monto, fecha) {
+  const x = (db.reembolsos || []).find(r => r.pendiente && r.monto === monto && diaNum(r.fecha) - diaNum(fecha) >= 0 && diaNum(r.fecha) - diaNum(fecha) <= 5);
+  if (!x) return false;
+  x.pendiente = false;
+  return true;
+}
+
 // Un envío a una persona va a «Envíos», salvo que le hayas enseñado otra categoría (p. ej. Ana Valencia → comida).
 function catEnvio(desc) {
   const k = clave(desc);
@@ -1857,8 +1877,9 @@ async function leerBuzon() {
   const avisos = (await r.json()).filter(i => !i.pull_request && TITULO_AVISO.test(i.title || ''));
   if (!avisos.length) return;
   if (avisos.some(i => /usd|us\$|d[oó]lar/i.test(i.body || ''))) await actualizarDolar();
-  const nuevos = [], corregidos = [], esperan = new Set();
+  const nuevos = [], corregidos = [], esperan = new Set(), anulados = [];
   let dudosos = 0;
+  db.reembolsos = db.reembolsos || [];
   for (const i of avisos) {
     if (db.movimientos.some(m => m.aviso === i.number)) continue;
     const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
@@ -1869,7 +1890,28 @@ async function leerBuzon() {
       db.avisosDudosos = db.avisosDudosos.slice(0, 15);
       continue;
     }
-    if (!a || esIgnorada(a.desc)) continue;
+    if (!a) continue;
+    // Devolución: quita la compra que reversaron (misma plata, hasta 5 días antes). Si esa compra no se anotó,
+    // la devolución queda guardada y cancela la compra cuando aparezca (en un aviso o en el extracto).
+    if (a.reembolso) {
+      if (db.reembolsos.some(x => x.monto === a.monto && Math.abs(x.creado - a.creado) < 180000)) continue; // el mismo aviso dos veces
+      const compra = db.movimientos.filter(m => m.tipo === 'gasto' && m.monto === a.monto && !m.retiro && !m.efectivo
+        && diaNum(a.fecha) - diaNum(m.fecha) >= 0 && diaNum(a.fecha) - diaNum(m.fecha) <= 5)
+        .sort((x, y) => (y.creado || 0) - (x.creado || 0))[0];
+      if (compra) { db.movimientos = db.movimientos.filter(m => m !== compra); anulados.push(compra); }
+      db.reembolsos.unshift({ n: i.number, monto: a.monto, fecha: a.fecha, creado: a.creado, pendiente: !compra, anulo: compra ? compra.desc : '' });
+      db.reembolsos = db.reembolsos.slice(0, 40);
+      continue;
+    }
+    // Algo que antes marcaste para no contar (p. ej. mercado con plata de tu papá): esta vez decides tú.
+    if (esIgnorada(a.desc)) {
+      db.avisosDudosos = db.avisosDudosos || [];
+      if (!db.avisosDudosos.some(x => x.n === i.number)) { db.avisosDudosos.unshift({ n: i.number, texto: String(i.body || '').trim(), monto: a.monto, creado: a.creado, motivo: 'ignorada', desc: a.desc }); dudosos++; }
+      db.avisosDudosos = db.avisosDudosos.slice(0, 15);
+      continue;
+    }
+    // Una compra que ya te devolvieron (la devolución llegó antes o sin la compra).
+    if (a.tipo === 'gasto' && usarReembolso(a.monto, a.fecha)) continue;
     // El mismo pago avisado dos veces, o uno que ya anotaste tú a mano.
     const repetido = db.movimientos.some(m => m.tipo === a.tipo && m.monto === a.monto && !m.efectivo && (
       (m.origen === 'aviso' && Math.abs((m.creado || 0) - a.creado) < 180000) ||
@@ -1885,13 +1927,16 @@ async function leerBuzon() {
     if (a.retiro) m.retiro = true;
     db.movimientos.push(m); nuevos.push(m);
   }
-  if (nuevos.length || corregidos.length || dudosos) {
+  // Una compra que llegó y se devolvió en el mismo lote no cuenta como anotada.
+  for (let k = nuevos.length - 1; k >= 0; k--) if (!db.movimientos.includes(nuevos[k])) nuevos.splice(k, 1);
+  if (nuevos.length || corregidos.length || dudosos || anulados.length || db.reembolsos.some(x => avisos.some(i => i.number === x.n))) {
     guardar();
     clearTimeout(tSubida); tSubida = null;
     await subirNube();
     if (!nubeCfg() || nubeCfg().error) return; // si no quedó guardado en GitHub, los avisos se quedan para la próxima
     if (!modal.open) render();
-    if (dudosos && !nuevos.length && !corregidos.length) toast(dudosos === 1 ? 'Llegó un aviso de Nu que no entendí: míralo en Movimientos' : `Llegaron ${dudosos} avisos de Nu que no entendí: míralos en Movimientos`);
+    if (anulados.length && !nuevos.length) toast(anulados.length === 1 ? `Nu te devolvió ${f(anulados[0].monto)}: quité ${anulados[0].desc}` : `Nu te devolvió ${anulados.length} compras: las quité`);
+    else if (dudosos && !nuevos.length && !corregidos.length) toast(dudosos === 1 ? 'Llegó un aviso de Nu que no entendí: míralo en Movimientos' : `Llegaron ${dudosos} avisos de Nu que no entendí: míralos en Movimientos`);
     else if (corregidos.length === 1 && !nuevos.length) toast(`Ajusté ${corregidos[0].desc} a lo que cobró Nu: ${f(corregidos[0].monto)}`);
     else if (nuevos.length + corregidos.length === 1) toast(`Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}`);
     else toast(`Anoté ${nuevos.length} y ajusté ${corregidos.length} con tus avisos de Nu`);
