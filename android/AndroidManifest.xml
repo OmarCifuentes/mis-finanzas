@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App de Android de Mis finanzas: muestra la misma app de siempre y, además, lee sola los avisos de Nu
+     (reemplaza a MacroDroid). Se compila con android/compilar.sh, sin Gradle. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.omarcifuentes.misfinanzas"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Para abrir el dictado por voz de Google desde la app. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Mis finanzas"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/Tema">
+
+        <activity
+            android:name=".Principal"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- «Compartir» un texto desde WhatsApp u otra app: se anota como frase. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lee las notificaciones de Nu. Android pide permiso aparte («Acceso a notificaciones»). -->
+        <service
+            android:name=".AvisosNu"
+            android:exported="true"
+            android:label="Avisos de Nu para Mis finanzas"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Reintenta subir los avisos que no se pudieron mandar (sin internet) cuando vuelva la conexión. -->
+        <service
+            android:name=".Reintento"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

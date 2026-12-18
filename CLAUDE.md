@@ -1,8 +1,12 @@
 # Mis finanzas
 
-App personal de presupuesto (PWA) del dueño de este repositorio. La usa en su celular Android, instalada desde
+App personal de presupuesto (PWA) del dueño de este repositorio. Se publica en
 https://omarcifuentes.github.io/mis-finanzas/ (GitHub Pages, rama `main` de este repo). Sin servidor, sin dependencias,
 sin compilación: `index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/`.
+
+En el celular la usa dentro de la **app de Android** de `android/` (desde diciembre de 2026): un WebView que carga esa
+misma página y le agrega `window.Nativo` (lector de notificaciones de Nu, dictado, guardar en Descargas). El APK se
+publica en `descargas/mis-finanzas.apk`. Ver «App de Android» abajo.
 
 ## Antes de empezar
 
@@ -24,8 +28,10 @@ sin compilación: `index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webma
 - **Copia en la nube:** la app sube `db` a `datos.json` del repo privado `mis-finanzas-datos` con un token fino que el dueño
   pega en Ajustes (`localStorage['misFinanzas.sync']`, nunca dentro de los datos). Gana el `actualizado` más nuevo.
   Funciones: `subirNube`, `bajarNube`, `revisarNube`, `adoptar`.
-- **Buzón de avisos de Nu:** en el celular, MacroDroid convierte cada notificación de Nu en un issue «Aviso Nu» del repo
-  privado (cuerpo `título | texto`). `leerBuzon()` los lee con `entenderAviso()`, anota, y cierra los issues.
+- **Buzón de avisos de Nu:** la app de Android (antes MacroDroid) convierte cada notificación de Nu en un issue
+  «Aviso Nu» del repo privado (cuerpo `título | texto`, y al final `capturado: <ms>` con la hora real; `cuerpoAviso()`
+  la separa). `leerBuzon()` los lee con `entenderAviso()`, anota, y cierra los issues. Si pasan 3 días sin avisos,
+  Inicio lo dice (`notaLector`, `ultimoAvisoConocido`).
   - Formatos reales: «Compra aprobada por $X | Compra en COMERCIO con tu tarjeta débito…», «Enviaste $X | Le enviaste a
     NOM*** APE*** en su cuenta de Nequi…», «Recibiste X en tu cuenta | Te llegó dinero de NOMBRE…»,
     «Te hicimos una devolución por $X | Reversamos esta compra…», «Compra rechazada…», publicidad, y avisos vacíos « | ».
@@ -34,6 +40,14 @@ sin compilación: `index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webma
     o queda en `reembolsos` y la cancela cuando aparezca. MacroDroid a veces manda el mismo aviso dos veces: se descarta
     el repetido en menos de 3 minutos. Lo que coincide con una regla «ignorar» se pregunta en vez de descartarse.
   - Nombres tapados (`nombreAviso`), comercios legibles (`limpiarComercio`), envíos a cuentas propias = retiro (`esTitular`).
+- **Cuenta Nu y cajita:** `db.saldoNu` = último saldo que dijo el dueño; `saldoNuCalculado()` le suma y resta lo que
+  pasó después. `db.cajita` = `{ tasa, desde, partes: [mia, papas] con base/aporte, movs }`; `valorParte()` hace crecer
+  cada peso con la tasa efectiva anual por días. Meter o sacar de la cajita (`moverCajita`, frases «pasé 200 mil a la
+  cajita», `fraseCajita`) no es gasto ni ingreso. Los avisos de Nu de la cajita van a `avisosDudosos` con
+  `motivo: 'cajita'`. Un ingreso con `ajeno: true` es plata de la familia: no cuenta como ingreso.
+  Un cuadre (`cuadrarCajita`, Ajustes) deja `c.ultimoCuadre` (ms): lo que pasó antes ya está en ese valor y se guarda
+  con `yaContado`. `c.rindio[mes]` guarda lo rendido antes de cada cuadre. Avisos descartados: `db.avisosVistos`.
+  Las frases se procesan por pedazos: «en Nu tengo X y en la cajita Y» cuadra las dos cosas.
 - **Frases:** «26 mil en perros», «16 dólares en Minecraft», «saqué 50 mil», «3.500 de ida y me quedan 3.000»:
   `entenderFrase`, `partirFrase`, `anotarFrase`. «En Nu tengo X» cuadra el saldo (`cuadrarNu`).
 - **Dólares:** tasa de mercado en vivo (`actualizarDolar`, guardada en `misFinanzas.dolar`); el cobro real de Nu reemplaza
@@ -54,6 +68,18 @@ sin compilación: `index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webma
    el buzón, reemplazar `window.fetch` por uno falso que devuelva issues de ejemplo. Nunca copiar los datos reales aquí.
 4. Subir la versión de la caché en `sw.js` (`mis-finanzas-vN`) en cada cambio publicado; si no, el celular sigue con lo viejo.
 5. Commit en español y `git push` a `main`: GitHub Pages publica en uno o dos minutos.
+
+## App de Android (`android/`)
+
+- Java sin Gradle ni AndroidX: `android/compilar.sh` (aapt2, javac, d8, zipalign, apksigner) deja el APK en
+  `descargas/mis-finanzas.apk`. Necesita `~/Android/sdk/build-tools/36.1.0` y `~/Android/sdk/platforms/android-36`.
+- La firma vive en `~/Android/firma/` (fuera del repo, nunca subirla). Sin ella el celular no acepta actualizaciones.
+- `Principal.java`: WebView de GitHub Pages y el puente `Nativo`. `AvisosNu.java`: lee solo notificaciones de
+  `com.nu.*`. `Buzon.java`: cola en el celular y subida a issues con la llave que pasa la página
+  (`Nativo.configurar`); reintenta con `Reintento.java` cuando vuelve el internet.
+- Subir `versionCode` en `AndroidManifest.xml` en cada APK nuevo. Los cambios de la página no necesitan APK nuevo.
+- Con el celular por USB: `adb install -r descargas/mis-finanzas.apk` y
+  `adb shell cmd notification allow_listener io.github.omarcifuentes.misfinanzas/.AvisosNu` da el permiso sin tocar pantallas.
 
 ## Corregir datos del dueño desde el PC
 

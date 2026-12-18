@@ -481,3 +481,26 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .card.dudosos .dudoso { border-top: 1px solid var(--track); padding-top: 10px; margin-top: 10px; }
 .card.dudosos .dudoso p { margin: 0 0 8px; }
 .card.dudosos .rapido-acc { flex-wrap: wrap; }
+
+/* Tu plata: Cuenta Nu, cajita (tuya y de tus papás) y efectivo */
+.card.plata h2 { margin-bottom: 8px; }
+.plata-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--track); }
+.plata-fila:first-of-type { border-top: 0; }
+.plata-fila b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.plata-fila b.neg { color: var(--bad); }
+.plata-fila.total { border-top: 2px solid var(--line); margin-top: 4px; }
+.plata-fila.total b { font-size: 1.2rem; }
+.plata-sub { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin: -2px 0 4px; font-variant-numeric: tabular-nums; }
+.plata-rinde { margin: 2px 0 6px; color: var(--good); }
+.plata-rinde b { font-variant-numeric: tabular-nums; }
+
+/* Lector de avisos de Nu */
+.pasos { margin: 10px 0; padding-left: 20px; display: grid; gap: 6px; }
+.card.lector .btn.bloque { margin: 6px 0 2px; text-align: center; text-decoration: none; display: inline-flex; justify-content: center; align-items: center; }
+.plata-fila > span { min-width: 0; }
+.plata-fila > b { white-space: nowrap; flex: none; }
+.plata-sub { justify-content: flex-start; column-gap: 16px; }
+.plata-sub span { white-space: nowrap; }
+.sub-titulo { font-size: .85rem; font-weight: 650; margin: 14px 0 2px; }
+/* El atributo hidden siempre esconde, aunque la clase ponga display:flex (.check, .seg…) */
+[hidden] { display: none !important; }

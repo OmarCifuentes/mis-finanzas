@@ -226,7 +226,7 @@ function resumen(ym, hastaDia) {
   // y lo que todavía no has contado queda en «Efectivo sin detallar».
   const retiros = todos.filter(m => m.retiro);
   const gastos = todos.filter(m => !m.retiro);
-  const ingresosMov = sum(ms.filter(m => m.tipo === 'ingreso'));
+  const ingresosMov = sum(ms.filter(m => m.tipo === 'ingreso' && !m.ajeno));
   const ingreso = Number(db.ajustes.ingresoMensual) || ingresosMov || 0;
   const gastado = sum(todos.filter(m => !m.efectivo));
   const porCat = {};
@@ -700,12 +700,14 @@ function vInicio() {
   const actual = esMesActual(ui.mes);
   const dias = diasEnMes(ui.mes);
   const diaHoy = partes(hoy()).d;
-  let html = avisoEjemplo() + cajaRapida() + mesNav();
+  let html = avisoEjemplo() + cajaRapida() + notaLector() + mesNav();
   const nd = (db.avisosDudosos || []).length;
-  if (nd) html += `<a class="nota ojo" href="#movimientos" style="display:block;text-decoration:none;color:inherit">${nd === 1 ? 'Hay un aviso de Nu' : `Hay ${nd} avisos de Nu`} que no anoté porque no lo entendí. Míralo en Movimientos.</a>`;
+  const ncaj = (db.avisosDudosos || []).filter(x => x.motivo === 'cajita').length;
+  if (ncaj) html += `<a class="nota ojo" href="#movimientos" style="display:block;text-decoration:none;color:inherit">${ncaj === 1 ? 'Nu te avisó un movimiento de tu cajita' : `Nu te avisó ${ncaj} movimientos de tu cajita`}: dime si era plata tuya o de tus papás en Movimientos.</a>`;
+  if (nd - ncaj) html += `<a class="nota ojo" href="#movimientos" style="display:block;text-decoration:none;color:inherit">${nd - ncaj === 1 ? 'Hay un aviso de Nu' : `Hay ${nd - ncaj} avisos de Nu`} que no anoté porque no lo entendí. Míralo en Movimientos.</a>`;
 
   if (!db.movimientos.length) {
-    return html + `<div class="card vacio">
+    return html + (cajita() || db.saldoNu ? tarjetaPlata() : '') + `<div class="card vacio">
       <h2>Empieza aquí</h2>
       <p>Anota tus gastos con el botón + o sube tu extracto de Nu en la pestaña Extracto.</p>
       <p>Antes, en Ajustes, escribe cuánto ganas al mes.</p>
@@ -755,6 +757,8 @@ function vInicio() {
     }
   }
 
+  if (actual) html += tarjetaPlata();
+
   const cats = Object.entries(r.porCat).sort((a, b) => b[1].total - a[1].total);
   if (cats.length) {
     const max = cats[0][1].total;
@@ -787,7 +791,7 @@ function filaMov(m) {
   const ingreso = m.tipo === 'ingreso';
   return `<button type="button" class="mov" data-acc="editar" data-id="${esc(m.id)}">
     <span class="txt"><span class="desc">${esc(m.desc || nombreCat(m.cat))}</span>
-    <span class="meta">${m.retiro ? 'Sacaste efectivo' : ingreso ? 'Ingreso' : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}${m.efectivo ? ' · en efectivo' : ''}${m.usd ? ' · ' + usdTxt(m.usd) : ''}</span></span>
+    <span class="meta">${m.retiro ? 'Sacaste efectivo' : ingreso ? (m.ajeno ? 'Plata de tu familia' : 'Ingreso') : esc(nombreCat(m.cat))} · ${esc(fechaCorta(m.fecha))}${m.efectivo ? ' · en efectivo' : ''}${m.usd ? ' · ' + usdTxt(m.usd) : ''}</span></span>
     <span class="monto ${ingreso ? 'ingreso' : ''}">${ingreso ? '+' : ''}${f(m.monto)}</span>
   </button>`;
 }
@@ -831,8 +835,19 @@ function tarjetaDudosos() {
   if (!L.length) return '';
   return `<section class="card dudosos" aria-label="Avisos de Nu que no anoté">
     <h2>Avisos de Nu que no anoté</h2>
-    <p class="small muted">Traen un valor, pero no dicen claramente que enviaste, recibiste, compraste o sacaste plata. Si alguno fue plata tuya, anótalo con un toque.</p>
-    ${L.map((x, k) => `<div class="dudoso">
+    <p class="small muted">${L.every(x => x.motivo === 'cajita') ? 'Nu te avisó movimientos de tu cajita. Dime de quién era la plata y la anoto en la cajita: no cuenta como gasto.' : 'Traen un valor, pero no dicen claramente que enviaste, recibiste, compraste o sacaste plata. Si alguno fue plata tuya, anótalo con un toque.'}</p>
+    ${L.map((x, k) => x.motivo === 'cajita' ? `<div class="dudoso">
+      <p class="small">Nu habla de tu cajita: «${esc(x.texto)}» · ${esc(fechaCorta(fechaLocal(x.creado)))}. ¿Qué pasó con esos ${f(x.monto)}?</p>
+      <div class="rapido-acc">
+        ${x.sale ? '' : `<button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="mia" data-signo="1">Guardé plata mía</button>
+        <button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="papas" data-signo="1">Guardé plata de mis papás</button>`}
+        ${x.envio ? `<button type="button" class="btn" data-acc="dudoso-cajita-envio" data-i="${k}">Se lo envié a alguien</button>` : ''}
+        <button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="mia" data-signo="-1">Saqué de lo mío</button>
+        <button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="papas" data-signo="-1">Saqué de lo de mis papás</button>
+        ${x.sale ? `<button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="mia" data-signo="1">No, guardé plata mía</button><button type="button" class="btn" data-acc="dudoso-cajita" data-i="${k}" data-parte="papas" data-signo="1">No, guardé plata de mis papás</button>` : ''}
+        <button type="button" class="btn" data-acc="dudoso-quitar" data-i="${k}">No era nada</button>
+      </div>
+    </div>` : `<div class="dudoso">
       <p class="small">${x.motivo === 'ignorada' ? `Antes marcaste «${esc(clave(x.desc || ''))}» para no contarlo (p. ej. si era con plata de tu papá). ¿Esta vez fue tuyo? ` : ''}«${esc(x.texto)}» · ${esc(fechaCorta(fechaLocal(x.creado)))}</p>
       <div class="rapido-acc">
         <button type="button" class="btn" data-acc="dudoso-gasto" data-i="${k}">Gasté ${f(x.monto)}</button>
@@ -841,6 +856,31 @@ function tarjetaDudosos() {
       </div>
     </div>`).join('')}
   </section>`;
+}
+
+function anotarDudosoCajita(k, parte, signo) {
+  const x = (db.avisosDudosos || [])[k];
+  if (!x) return;
+  const desc = signo < 0 ? 'Sacaste de la cajita' : parte === 'papas' ? 'Plata de tus papás a la cajita' : 'Pasaste a la cajita';
+  const r = moverCajita(signo * x.monto, parte, desc, fechaLocal(x.creado), 'aviso', { aviso: x.n, creado: x.creado });
+  if (r.error) { alert(r.error); return; }
+  db.avisosDudosos.splice(k, 1);
+  guardar(); render();
+  toast(signo < 0 ? `Anoté ${f(x.monto)} que sacaste de la cajita` : `Anoté ${f(x.monto)} a la cajita ${nombreParte(parte)}`);
+}
+
+// «Enviaste $30.000 a Juan desde tu cajita»: sale de tu parte de la cajita y es un envío (gasto), no pasa por Nu.
+function anotarEnvioCajita(k) {
+  const x = (db.avisosDudosos || [])[k];
+  if (!x) return;
+  const quien = (x.texto.match(/\ba\s+([^|.]+?)\s+(?:desde|de)\s+tu\s+cajita/i) || [])[1] || '';
+  const desc = quien ? 'Enviaste a ' + nombreAviso(limpiarDesc(quien.trim())) : 'Envío desde la cajita';
+  const r = moverCajita(-x.monto, 'mia', 'Envío desde la cajita', fechaLocal(x.creado), 'aviso', { aviso: x.n, creado: x.creado });
+  if (r.error) { alert(r.error); return; }
+  db.movimientos.push({ id: nuevoId(), tipo: 'gasto', monto: x.monto, cat: catEnvio(desc), desc, fecha: fechaLocal(x.creado), origen: 'aviso', aviso: x.n, creado: x.creado });
+  db.avisosDudosos.splice(k, 1);
+  guardar(); render();
+  toast(`Anoté el envío de ${f(x.monto)} desde la cajita`);
 }
 
 function anotarDudoso(k, tipo) {
@@ -868,7 +908,7 @@ function tarjetaEfectivo() {
       : `<p class="small muted">Cuando saques efectivo (o te lo pasen a tu Nequi para sacarlo), cuéntame aquí en qué se fue. Así cuenta en comida, transporte y tus topes.</p>`}
     <form class="rapido-fila" data-form="efectivo" autocomplete="off">
       <input id="fraseEf" name="frase" enterkeyhint="send" placeholder="Ej.: 3.500 de bus, 10 mil en comida" aria-label="¿En qué se fue el efectivo?">
-      ${Reconocer ? `<button type="button" class="mic" data-acc="dictar" data-modo="efectivo" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
+      ${Reconocer || NATIVO ? `<button type="button" class="mic" data-acc="dictar" data-modo="efectivo" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
       <button type="submit" class="btn primario">Anotar</button>
     </form>
     <p class="small muted" style="margin:8px 0 0">Puedes decir varias cosas juntas y lo que te queda: «saqué 20 mil, 3.500 de ida, 16 mil en fresas con crema y me quedan mil».</p>
@@ -979,7 +1019,7 @@ function vAjustes() {
   }
   html += `</section>`;
 
-  html += tarjetaNube();
+  html += tarjetaLector() + tarjetaNube() + tarjetaCajitaAjustes();
 
   html += `<section class="card">
     <h2>Tus datos</h2>
@@ -1189,8 +1229,13 @@ const RE_QUEDA = /\b(me\s+queda(?:n|ron)?|me\s+quedo|tengo|me\s+sobra(?:n|ron)?|
 // «en Nu tengo 389.082» o «me quedan 389.082 en Nu» -> 389082. Si no habla del saldo de Nu, null.
 function saldoNuDicho(texto) {
   const n = norm(texto);
-  if (!/\bnu\b/.test(n) || !(RE_QUEDA.test(n) || /\bsaldo\b/.test(n))) return null;
-  const r = entenderFrase(String(texto).replace(/(\d),\d{1,2}\b/g, '$1'));
+  if (!/\bnu\b/.test(n) || !(RE_QUEDA.test(n) || /\bsaldo\b/.test(n)) || /\bcajitas?\b/.test(n)) return null;
+  // «Pagué 12 mil con Nu y no me queda nada en efectivo» es un gasto, no el saldo.
+  if (/\b(gaste|pague|compre|envie|mande|transferi|me cobraron)\b/.test(n)) return null;
+  // «En Nu tengo 0», «no tengo nada en Nu»: la cuenta quedó en cero (p. ej. porque todo está en la cajita).
+  // Solo si no hay ninguna cifra, no habla de efectivo y no es un gasto («pagué 12 mil con Nu, no me queda nada…»).
+  if (esCero(texto) && !RE_BOLSILLO.test(n) && !/\b(efectivo|gaste|pague|compre|envie|mande|saque)\b/.test(n)) return 0;
+  const r = entenderFrase(sinCentavos(texto));
   return r.error ? null : r.monto;
 }
 
@@ -1201,14 +1246,14 @@ function partirFrase(texto) {
     .replace(/\bde\s+la\s+vez\s+que\s+saqu[eé]\s+(?:los\s+|las\s+)?[\d.,]+\s*(?:mil|lucas|k)?/gi, ' ')
     .replace(/\b(?:de|con)\s+(?:los|las|lo)\s+[\d.,]+\s*(?:mil|lucas|k)?(?:\s+(?:que\s+)?(?:saqu[eé]|retir[eé]|me\s+dieron|ten[ií]a)\b|(?=\s*,?\s*(?:se\s+me\s+fue|se\s+fue|me\s+gast|gast[eé])))/gi, ' ')
     .replace(/\b(?:o\s+sea|osea|en\s+total)\b[^.;]*?(?=[.;]|\b(?:y\s+)?(?:me\s+qued|tengo|qued)|$)/gi, ' ');
-  const sep = /(\s*[;,]\s*|\.\s+(?=\D)|\s+y\s+luego\s+|\s+luego\s+|\s+despu[eé]s\s+|\s+y\s+)/i;
+  const sep = /(\s*;\s*|\s*,(?!\d)\s*|(?<!\d)\s*,\s*|\.\s+(?=\D)|\s+y\s+luego\s+|\s+luego\s+|\s+despu[eé]s\s+|\s+y\s+)/i;
   const trozos = t.split(sep);
   let piezas = [], seps = [];
   for (let i = 0; i < trozos.length; i += 2) { piezas.push(trozos[i].trim()); if (i + 1 < trozos.length) seps.push(trozos[i + 1]); }
   // Quita trozos vacíos con su separador.
   for (let i = piezas.length - 1; i >= 0; i--) if (!piezas[i]) { piezas.splice(i, 1); seps.splice(Math.max(0, i - 1), 1); }
   const esBolsillo = x => RE_QUEDA.test(norm(x)) && (RE_BOLSILLO.test(norm(x)) || ui.modoEfectivo);
-  const sirve = x => esBolsillo(x) || !entenderFrase(x).error;
+  const sirve = x => esBolsillo(x) || !entenderFrase(x).error || saldoNuDicho(x) !== null || (fraseCajita(x) && !fraseCajita(x).error);
   for (let vuelta = 0; vuelta < 40 && piezas.length > 1; vuelta++) {
     const i = piezas.findIndex(x => !sirve(x));
     if (i < 0) break;
@@ -1242,19 +1287,37 @@ async function anotarFrase(texto, op = {}) {
   ui.modoEfectivo = !!op.efectivo;
   const piezas = partirFrase(texto);
   const marcaEfectivo = op.efectivo || RE_EFECTIVO.test(norm(texto));
-  const items = [];
-  let contado = null;
+  const items = [], cajitas = [], noEntendi = [];
+  let contado = null, saldoDicho = null;
+  const hayCajita = piezas.some(x => { const c = fraseCajita(x); return c && !c.error; });
   for (const x of piezas) {
     const nx = norm(x);
+    // «en Nu tengo 150 mil y en la cajita 2 millones»: cada pedazo con lo suyo.
+    if (piezas.length > 1) { const sn = saldoNuDicho(x); if (sn !== null) { saldoDicho = sn; continue; } }
+    const cj = fraseCajita(x);
+    if (cj) { if (cj.error) { if (piezas.length === 1) return fallo(cj.error); noEntendi.push(x); continue; } cajitas.push(cj); continue; }
+    // «…y de mi mamá son 500 mil» junto a la cajita es una aclaración, no un gasto.
+    if (hayCajita && /\b(mama|papa|papas|madre|padre)\b/.test(nx) && !/\b(gaste|pague|compre|envie|mande|le di|le pase)\b/.test(nx)) { noEntendi.push(x); continue; }
     if (/^(una?|en)\s+(moneda|billete)s?\b/.test(nx)) continue; // «una moneda de 1.000» describe lo que te queda, no es un gasto
     if (RE_QUEDA.test(nx) && (RE_BOLSILLO.test(nx) || op.efectivo)) { const v = valorBolsillo(x); if (v !== null) { contado = v; continue; } }
     let r = entenderFrase(x);
     if (r.usd && !r.tasaPropia) { await actualizarDolar(); r = entenderFrase(x); }
     if (r.sinTasa && await actualizarDolar(true)) r = entenderFrase(x);
-    if (r.error) { if (piezas.length === 1) return fallo(r.error); continue; }
+    if (r.error) { if (piezas.length === 1) return fallo(r.error); noEntendi.push(x); continue; }
     if (r.ajena) { if (piezas.length === 1) return fallo(`No lo anoto: ${f(r.monto)} con plata de tu familia no sale de tu sueldo.`); continue; }
     const retiro = r.tipo === 'gasto' && RE_RETIRO.test(nx) && !/\bque\s+(saque|retire)\b/.test(nx);
-    items.push({ r, retiro });
+    items.push({ r, retiro, conNu: /\b(?:con|por|desde)\s+(?:mi\s+)?nu\b|\bcon\s+(?:la\s+)?tarjeta\b/.test(nx) });
+  }
+  const notaNoEntendi = noEntendi.length ? `No entendí «${noEntendi.join('», «')}»: escríbelo aparte.` : '';
+  if (!items.length && contado === null && (cajitas.length || saldoDicho !== null)) {
+    const rc = aplicarCajita(cajitas);
+    if (rc.error && !rc.avisos.length && saldoDicho === null) return fallo(rc.error);
+    const avisoNu = saldoDicho !== null ? cuadrarNuTexto(saldoDicho) : '';
+    guardar();
+    ui.ultimo = { aviso: [...rc.avisos, rc.error || '', avisoNu, notaNoEntendi].filter(Boolean).join(' '), donde, cajitaIds: rc.ids };
+    if (donde === 'inicio' && ui.vista !== 'inicio') location.hash = '#inicio';
+    render();
+    return;
   }
   if (!items.length && contado === null) return fallo('No entendí el valor. Escribe algo como «26 mil en perros».');
   // Un valor raro (más del doble de lo que ganas, o más de 2 millones) se confirma antes de guardarlo.
@@ -1275,11 +1338,12 @@ async function anotarFrase(texto, op = {}) {
   const gastosEf = items.filter(x => !x.retiro && x.r.tipo === 'gasto');
   const totalEf = gastosEf.reduce((s, x) => s + x.r.monto, 0);
   const enEfectivo = marcaEfectivo || (totalEf > 0 && bolsillo() >= totalEf);
-  for (const { r, retiro } of items) {
+  for (const { r, retiro, conNu } of items) {
     if (retiro) continue;
     const m = { id: nuevoId(), tipo: r.tipo, monto: r.monto, cat: r.cat, desc: r.desc, fecha: r.fecha, origen: 'frase', creado: Date.now() };
     if (r.usd) { m.usd = r.usd; m.tasa = Math.round(r.tasa * 100) / 100; if (r.tasaPropia) m.cobroReal = true; }
-    if (enEfectivo && m.tipo === 'gasto' && !m.usd) m.efectivo = true;
+    // «Pagué con Nu» no es efectivo, aunque la frase diga algo del efectivo o te alcance el que tienes.
+    if (enEfectivo && !conNu && m.tipo === 'gasto' && !m.usd) m.efectivo = true;
     db.movimientos.push(m); nuevos.push(m);
   }
   // «Me quedan 3.000 en el bolsillo»: lo que falta se fue en algo que no recuerdas.
@@ -1297,50 +1361,72 @@ async function anotarFrase(texto, op = {}) {
     }
     else notaBolsillo = 'Tu efectivo cuadra.';
   }
+  let cajitaIds = [];
+  if (cajitas.length) {
+    const rc = aplicarCajita(cajitas);
+    cajitaIds = rc.ids;
+    notaBolsillo = [notaBolsillo, ...rc.avisos, rc.error || ''].filter(Boolean).join(' ');
+  }
+  // El saldo de Nu dicho en la misma frase se cuadra al final, con los gastos ya anotados.
+  if (saldoDicho !== null) notaBolsillo = [notaBolsillo, cuadrarNuTexto(saldoDicho)].filter(Boolean).join(' ');
+  if (notaNoEntendi) notaBolsillo = [notaBolsillo, notaNoEntendi].filter(Boolean).join(' ');
   guardar();
   if (nuevos.length) ui.mes = mesDe(nuevos[nuevos.length - 1].fecha);
-  ui.ultimo = { ids: nuevos.map(m => m.id), donde, notaBolsillo };
+  ui.ultimo = { ids: nuevos.map(m => m.id), donde, notaBolsillo, cajitaIds };
   if (donde === 'inicio' && ui.vista !== 'inicio') location.hash = '#inicio';
   render();
 }
 
-// Cuadra «Te queda» con el saldo que dice la app de Nu.
+// Cuadra con el saldo que dice la app de Nu. Desde el último saldo que me dijiste llevo la cuenta de lo que entró,
+// lo que salió y lo que pasaste a la cajita; si no cuadra, se explica la diferencia.
 function cuadrarNu(saldo, donde = 'inicio') {
-  const ym = mesDe(hoy());
-  const r = resumen(ym);
-  if (!r.ingreso) { ui.ultimo = { error: 'Primero escribe en Ajustes cuánto ganas al mes.', donde }; render(); return; }
-  const dif = Math.round(r.ingreso - r.gastado - saldo);
-  let aviso;
-  if (!dif) aviso = `Ya cuadra: la app y Nu dicen ${f(saldo)}.`;
-  else {
-    // Lo más probable: una compra en dólares anotada con un estimado y cobrada con otra tasa.
-    const est = dif > 0 && db.movimientos
-      .filter(m => mesDe(m.fecha) === ym && m.usd && !m.cobroReal && m.tipo === 'gasto' && dif <= m.monto * 0.1)
-      .sort((a, b) => (b.creado || 0) - (a.creado || 0))[0];
-    if (est) {
-      ajustarCobro(est, est.monto + dif);
-      aviso = `Listo, cuadra con Nu. La diferencia (${f(dif)}) era el cambio del dólar: ${est.desc} te costó ${f(est.monto)}.`;
-    } else {
-      const c = db.movimientos.find(m => m.origen === 'cuadre' && mesDe(m.fecha) === ym);
-      if (c) { c.monto += dif; c.fecha = hoy(); if (!c.monto) db.movimientos = db.movimientos.filter(m => m !== c); }
-      else db.movimientos.push({ id: nuevoId(), tipo: 'gasto', monto: dif, cat: 'otros', desc: 'Diferencia con Nu', fecha: hoy(), origen: 'cuadre', creado: Date.now() });
-      aviso = dif > 0
-        ? `Listo, cuadra con Nu. Había ${f(dif)} de gastos sin anotar (cobros pequeños, centavos): los puse en «Diferencia con Nu».`
-        : `Listo, cuadra con Nu. Tenías ${f(-dif)} más de lo que yo calculaba (plata que te entró y no cuento como sueldo): lo puse en «Diferencia con Nu».`;
-    }
-    guardar();
-  }
+  const aviso = cuadrarNuTexto(saldo);
+  guardar();
   ui.ultimo = { aviso, donde };
   render();
+}
+
+function cuadrarNuTexto(saldo) {
+  const calc = saldoNuCalculado();
+  let aviso;
+  if (calc === null) aviso = `Listo: tu Cuenta Nu tiene ${f(saldo)}. Desde ahora llevo la cuenta y te aviso si algo no cuadra.`;
+  else {
+    const dif = calc - saldo;
+    if (!dif) aviso = `Ya cuadra: la app y Nu dicen ${f(saldo)}.`;
+    else if (dif < 0) aviso = `Listo, cuadra con Nu. Tenías ${f(-dif)} más de lo que yo calculaba: plata que te entró y no estaba anotada.`;
+    else {
+      const ym = mesDe(hoy());
+      // Lo más probable con poca plata: una compra en dólares anotada con un estimado y cobrada con otra tasa.
+      const est = db.movimientos
+        .filter(m => mesDe(m.fecha) === ym && m.usd && !m.cobroReal && m.tipo === 'gasto' && dif <= m.monto * 0.1)
+        .sort((a, b) => (b.creado || 0) - (a.creado || 0))[0];
+      if (est) {
+        ajustarCobro(est, est.monto + dif);
+        aviso = `Listo, cuadra con Nu. La diferencia (${f(dif)}) era el cambio del dólar: ${est.desc} te costó ${f(est.monto)}.`;
+      } else if (dif >= 20000 && confirm(`Según mis cuentas deberías tener ${f(calc)} en Nu y tienes ${f(saldo)}: faltan ${f(dif)}.\n\n¿Los pasaste a la cajita?\nAceptar: sí, a la cajita.\nCancelar: no, fueron gastos que no anoté.`)) {
+        moverCajita(dif, 'mia', 'Pasaste a la cajita', hoy(), 'cuadre');
+        aviso = `Listo: anoté ${f(dif)} que pasaste a la cajita. Ya cuadra con Nu.`;
+      } else {
+        const c = db.movimientos.find(m => m.origen === 'cuadre' && mesDe(m.fecha) === ym);
+        if (c) { c.monto += dif; c.fecha = hoy(); c.creado = Date.now(); if (!c.monto) db.movimientos = db.movimientos.filter(m => m !== c); }
+        else db.movimientos.push({ id: nuevoId(), tipo: 'gasto', monto: dif, cat: 'otros', desc: 'Diferencia con Nu', fecha: hoy(), origen: 'cuadre', creado: Date.now() });
+        aviso = `Listo, cuadra con Nu. Había ${f(dif)} de gastos sin anotar: los puse en «Diferencia con Nu».`;
+      }
+    }
+  }
+  // Lo que se anotó en este cuadre ya está dentro del saldo nuevo.
+  db.saldoNu = { monto: saldo, fecha: hoy(), creado: Date.now() + 1 };
+  return aviso;
 }
 
 function tarjetaUltimo(donde = 'inicio') {
   const u = ui.ultimo;
   if (!u || (u.donde || 'inicio') !== donde) return '';
   if (u.error) return `<div class="nota ojo rapido-res">${esc(u.error)}</div>`;
-  if (u.aviso) return `<div class="nota bien rapido-res">${esc(u.aviso)}</div>`;
+  if (u.aviso) return `<div class="nota bien rapido-res"><span>${esc(u.aviso)}</span>${(u.cajitaIds || []).length ? '<span class="rapido-acc"><button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>' : ''}</div>`;
   const ms = (u.ids || []).map(id => db.movimientos.find(x => x.id === id)).filter(Boolean);
   if (!ms.length && !u.notaBolsillo) return '';
+  const deshaceCajita = !ms.length && (u.cajitaIds || []).length;
   const cuando = m => m.fecha === hoy() ? 'hoy' : m.fecha === fechaMenos(1) ? 'ayer' : fechaCorta(m.fecha);
   const linea = m => m.retiro ? `Sacaste <b>${f(m.monto)}</b> en efectivo · ${cuando(m)}`
     : `<b>${f(m.monto)}</b>${m.usd ? ` (${usdTxt(m.usd)} a ${f(m.tasa)})` : ''} ${m.tipo === 'ingreso' ? 'como ingreso' : `en <b>${esc(nombreCat(m.cat))}</b>`} · ${esc(m.desc)} · ${cuando(m)}`;
@@ -1352,6 +1438,7 @@ function tarjetaUltimo(donde = 'inicio') {
       : ms.length ? `<span>Anoté ${ms.length} cosas${efectivo ? ' <b>en efectivo</b>' : ''}:</span><ul class="lista-anotado">${ms.map(m => `<li>${linea(m)}</li>`).join('')}</ul>` : ''}
     ${u.notaBolsillo ? `<span>${esc(u.notaBolsillo)}</span>` : ''}
     ${usaEfectivo ? `<span class="small">Te quedan <b>${f(bolsillo())}</b> en el bolsillo.</span>` : ''}
+    ${deshaceCajita ? '<span class="rapido-acc"><button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>' : ''}
     ${ms.length ? `<span class="rapido-acc">${ms.length === 1 ? `<button type="button" class="btn" data-acc="editar" data-id="${esc(ms[0].id)}">Cambiar</button>` : ''}${cambiables.length ? `<button type="button" class="btn" data-acc="alternar-efectivo">${efectivo ? 'Fue con Nu' : 'Fue en efectivo'}</button>` : ''}<button type="button" class="btn" data-acc="deshacer">Deshacer</button></span>` : ''}
   </div>`;
 }
@@ -1363,7 +1450,7 @@ function cajaRapida() {
     <label for="frase" class="rapido-titulo">¿Qué gastaste?</label>
     <div class="rapido-fila">
       <input id="frase" name="frase" enterkeyhint="send" placeholder="Ej.: 26 mil en perros">
-      ${Reconocer ? `<button type="button" class="mic" data-acc="dictar" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
+      ${Reconocer || NATIVO ? `<button type="button" class="mic" data-acc="dictar" aria-label="Decirlo con la voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}
       <button type="submit" class="btn primario">Anotar</button>
     </div>
     ${bolsillo() > 0 ? `<p class="small muted" style="margin:8px 0 0">Tienes unos ${f(bolsillo())} en efectivo: si lo que anotas cabe ahí, lo descuento de ese efectivo.</p>` : ''}
@@ -1372,6 +1459,12 @@ function cajaRapida() {
 }
 
 function dictar(boton) {
+  if (NATIVO) {
+    ui.modoDictado = boton.dataset.modo || '';
+    boton.classList.add('escuchando');
+    try { NATIVO.dictar(); } catch { boton.classList.remove('escuchando'); }
+    return;
+  }
   const rec = new Reconocer();
   rec.lang = 'es-CO';
   rec.interimResults = false;
@@ -1418,6 +1511,7 @@ function abrirMovimiento(id) {
       <input name="recibido" inputmode="numeric" autocomplete="off" value="${m.retiro ? fmtN.format(m.recibido ?? m.monto) : ''}" placeholder="Igual al valor">
       <small class="muted">Si alguien te cobró por darte el efectivo (le pasaste 11.000 y te dio 10.000), pon 10.000.</small>
     </label>
+    <label class="check" id="campoAjeno" ${m.tipo === 'ingreso' ? '' : 'hidden'}><input type="checkbox" name="ajeno" ${m.ajeno ? 'checked' : ''}><span>Es plata de mi familia: no cuenta como ingreso</span></label>
     <label class="campo"><span>Descripción</span><input name="desc" value="${esc(m.desc)}" maxlength="80" placeholder="Ej.: almuerzo con los del trabajo"></label>
     <label class="campo"><span>Fecha</span><input type="date" name="fecha" value="${esc(m.fecha)}" max="${hoy()}"></label>
     ${k ? `<label class="check"><input type="checkbox" name="todos"><span>Poner esta categoría a todo lo de «${esc(k)}» y recordarla</span></label>` : ''}
@@ -1437,6 +1531,7 @@ function abrirMovimiento(id) {
     if (e.target.name === 'tipo') {
       form.querySelector('#campoCat').hidden = e.target.value === 'ingreso';
       form.querySelector('#campoPago').hidden = e.target.value === 'ingreso';
+      form.querySelector('#campoAjeno').hidden = e.target.value !== 'ingreso';
     }
     if (e.target.name === 'pago') {
       form.querySelector('#campoRecibido').hidden = e.target.value !== 'retiro';
@@ -1474,10 +1569,12 @@ function abrirMovimiento(id) {
       if (m.usd && valor !== m.monto) m.tasa = Math.round(valor / m.usd * 100) / 100;
       Object.assign(m, { tipo, monto: valor, cat: c, desc, fecha });
       marcarPago(m);
+      if (tipo === 'ingreso' && fd.get('ajeno')) m.ajeno = true; else delete m.ajeno;
       if (fd.get('todos') && tipo === 'gasto' && pago !== 'retiro') aplicarATodos(k, c);
     } else {
       const nuevo = { id: nuevoId(), tipo, monto: valor, cat: c, desc, fecha, origen: 'manual', creado: Date.now() };
       marcarPago(nuevo);
+      if (tipo === 'ingreso' && fd.get('ajeno')) nuevo.ajeno = true;
       db.movimientos.push(nuevo);
       ui.mes = mesDe(fecha);
     }
@@ -1705,8 +1802,9 @@ async function conectarNube(token) {
     if (remoto.datos && remoto.datos.movimientos.length) {
       const aqui = db.movimientos.length;
       const traer = !aqui || confirm(`En tu GitHub ya hay una copia con ${remoto.datos.movimientos.length} movimientos, y en este celular tienes ${aqui}.\n\nAceptar: traer la copia de GitHub a este celular.\nCancelar: subir lo de este celular a GitHub.`);
-      if (traer) { adoptar(remoto.datos); return; }
+      if (traer) { avisarNativo(); adoptar(remoto.datos); return; }
     }
+    avisarNativo();
     guardar(); // marca la hora y sube lo de este celular
     clearTimeout(tSubida); tSubida = null;
     await subirNube();
@@ -1723,6 +1821,7 @@ function desconectarNube() {
   if (!confirm('Este celular deja de guardar la copia en GitHub. Tus datos siguen aquí y la copia que ya está en GitHub no se borra. ¿Seguir?')) return;
   clearTimeout(tSubida); tSubida = null;
   localStorage.removeItem(KEY_NUBE);
+  avisarNativo();
   render(); toast('Desconectado');
 }
 
@@ -1763,6 +1862,20 @@ function tarjetaNube() {
 
 const TITULO_AVISO = /^aviso nu/i;
 
+// La app de Android pone al final la hora real de la notificación («capturado: 1797…»): si el aviso se subió tarde
+// (sin internet), igual se anota el día en que pasó.
+// Un aviso ya anotado (como movimiento o en la cajita) o que marcaste «No era nada».
+function avisoVisto(n) {
+  return db.movimientos.some(m => m.aviso === n) || (cajita()?.movs || []).some(m => m.aviso === n) || (db.avisosVistos || []).includes(n);
+}
+
+function cuerpoAviso(i) {
+  const b = String(i.body || '');
+  const m = b.match(/\n\s*capturado:\s*(\d{12,14})\s*$/);
+  if (m) return { texto: b.slice(0, m.index).trim(), creado: Number(m[1]) };
+  return { texto: b, creado: Date.parse(i.created_at) || Date.now() };
+}
+
 function diaNum(fecha) { const { y, m, d } = partes(fecha); return Date.UTC(y, m - 1, d) / 864e5; }
 function fechaLocal(ms) {
   const d = new Date(ms);
@@ -1790,10 +1903,16 @@ function entenderAviso(texto, creado, forzar = false) {
   if (!monto) return null;
   const mv = mu || mm;
   const n = norm(t);
-  // Lo que no es plata que sale o entra de tu sueldo.
-  if (/(rechaz|no pudimos|no se pudo|fallid|declinad|cajita|guardaste|rendimiento|generaron|intereses|codigo|clave)/.test(n)) return null;
+  // Lo que no movió plata (rechazos, códigos) y lo que rinde la cajita (eso lo calcula la app).
+  if (/(rechaz|no pudimos|no se pudo|fallid|declinad|rendimiento|generaron|intereses|rindio|rinde|rendiste|ganaste|ganancia|codigo|clave)/.test(n)) return null;
   // Publicidad («habrá 6.000 ganadores de bonos de hasta $1.000.000»): el valor no es plata tuya.
   if (!forzar && RE_PROMO_NU.test(n)) return null;
+  // Plata que entra o sale de una cajita: no es gasto ni ingreso. Se pregunta de quién era.
+  // Una compra en un comercio con «cajita» en el nombre sigue siendo compra.
+  const compra = /\b(compra|compraste|pagaste|tu pago|pago (?:en|a|de|por))\b/.test(n);
+  if (!compra && /cajita/.test(n) && /\b(guardaste|pasaste|moviste|depositaste|retiraste|sacaste|enviaste|transferiste|ahorraste|metiste|llevaste|agregaste|guardamos|movimos|pasamos)\b/.test(n))
+    return { cajita: true, monto, texto: t, creado, sale: /\b(retiraste|sacaste)\b|\b(?:de|desde) tu cajita\b/.test(n), envio: /\b(enviaste|transferiste|le enviaste)\b/.test(n) && /\b(?:de|desde) tu cajita\b/.test(n) };
+  if (!compra && /\b(cajita|guardaste)\b/.test(n)) return { dudoso: true, monto, texto: t, creado };
   // Tiene un valor pero no dice que enviaste, recibiste, compraste, pagaste o sacaste: lo decides tú.
   if (!forzar && !RE_MOVIMIENTO_NU.test(n)) return { dudoso: true, monto, texto: t, creado };
   // «Te hicimos una devolución por $3.913 · Reversamos esta compra»: no es plata nueva, cancela una compra.
@@ -1878,11 +1997,20 @@ async function leerBuzon() {
   if (!avisos.length) return;
   if (avisos.some(i => /usd|us\$|d[oó]lar/i.test(i.body || ''))) await actualizarDolar();
   const nuevos = [], corregidos = [], esperan = new Set(), anulados = [];
-  let dudosos = 0;
+  let dudosos = 0, deCajita = 0;
   db.reembolsos = db.reembolsos || [];
+  let ultimo = Number(localStorage.getItem(KEY_ULTIMO_AVISO)) || 0;
   for (const i of avisos) {
-    if (db.movimientos.some(m => m.aviso === i.number)) continue;
-    const a = entenderAviso(i.body, Date.parse(i.created_at) || Date.now());
+    if (avisoVisto(i.number)) continue;
+    const { texto: cuerpo, creado: hora } = cuerpoAviso(i);
+    if (hora > ultimo) ultimo = hora;
+    const a = entenderAviso(cuerpo, hora);
+    if (a && a.cajita) {
+      db.avisosDudosos = db.avisosDudosos || [];
+      if (!db.avisosDudosos.some(x => x.n === i.number)) { db.avisosDudosos.unshift({ n: i.number, texto: a.texto, monto: a.monto, creado: a.creado, motivo: 'cajita', sale: a.sale, envio: a.envio }); deCajita++; }
+      db.avisosDudosos = db.avisosDudosos.slice(0, 15);
+      continue;
+    }
     if (a && a.sinTasa) { esperan.add(i.number); continue; } // en dólares y sin tasa: se queda para la próxima
     if (a && a.dudoso) {
       db.avisosDudosos = db.avisosDudosos || [];
@@ -1906,7 +2034,7 @@ async function leerBuzon() {
     // Algo que antes marcaste para no contar (p. ej. mercado con plata de tu papá): esta vez decides tú.
     if (esIgnorada(a.desc)) {
       db.avisosDudosos = db.avisosDudosos || [];
-      if (!db.avisosDudosos.some(x => x.n === i.number)) { db.avisosDudosos.unshift({ n: i.number, texto: String(i.body || '').trim(), monto: a.monto, creado: a.creado, motivo: 'ignorada', desc: a.desc }); dudosos++; }
+      if (!db.avisosDudosos.some(x => x.n === i.number)) { db.avisosDudosos.unshift({ n: i.number, texto: cuerpo.trim(), monto: a.monto, creado: a.creado, motivo: 'ignorada', desc: a.desc }); dudosos++; }
       db.avisosDudosos = db.avisosDudosos.slice(0, 15);
       continue;
     }
@@ -1925,17 +2053,21 @@ async function leerBuzon() {
     const m = { id: nuevoId(), tipo: a.tipo, monto: a.monto, cat: a.cat, desc: a.desc, fecha: a.fecha, origen: 'aviso', aviso: i.number, creado: a.creado };
     if (a.usd) { m.usd = a.usd; m.tasa = a.tasa; }
     if (a.retiro) m.retiro = true;
+    // Si antes marcaste a esta persona como plata de tu familia, esta vez también.
+    if (m.tipo === 'ingreso' && db.movimientos.some(x => x.tipo === 'ingreso' && x.ajeno && clave(x.desc) === clave(m.desc))) m.ajeno = true;
     db.movimientos.push(m); nuevos.push(m);
   }
+  if (ultimo) localStorage.setItem(KEY_ULTIMO_AVISO, String(ultimo));
   // Una compra que llegó y se devolvió en el mismo lote no cuenta como anotada.
   for (let k = nuevos.length - 1; k >= 0; k--) if (!db.movimientos.includes(nuevos[k])) nuevos.splice(k, 1);
-  if (nuevos.length || corregidos.length || dudosos || anulados.length || db.reembolsos.some(x => avisos.some(i => i.number === x.n))) {
+  if (nuevos.length || corregidos.length || dudosos || deCajita || anulados.length || db.reembolsos.some(x => avisos.some(i => i.number === x.n))) {
     guardar();
     clearTimeout(tSubida); tSubida = null;
     await subirNube();
     if (!nubeCfg() || nubeCfg().error) return; // si no quedó guardado en GitHub, los avisos se quedan para la próxima
     if (!modal.open) render();
     if (anulados.length && !nuevos.length) toast(anulados.length === 1 ? `Nu te devolvió ${f(anulados[0].monto)}: quité ${anulados[0].desc}` : `Nu te devolvió ${anulados.length} compras: las quité`);
+    else if (deCajita && !dudosos && !nuevos.length && !corregidos.length) toast(deCajita === 1 ? 'Nu te avisó un movimiento de tu cajita: dime de quién era la plata en Movimientos' : `Nu te avisó ${deCajita} movimientos de tu cajita: míralos en Movimientos`);
     else if (dudosos && !nuevos.length && !corregidos.length) toast(dudosos === 1 ? 'Llegó un aviso de Nu que no entendí: míralo en Movimientos' : `Llegaron ${dudosos} avisos de Nu que no entendí: míralos en Movimientos`);
     else if (corregidos.length === 1 && !nuevos.length) toast(`Ajusté ${corregidos[0].desc} a lo que cobró Nu: ${f(corregidos[0].monto)}`);
     else if (nuevos.length + corregidos.length === 1) toast(`Anoté de Nu: ${nuevos[0].desc}, ${f(nuevos[0].monto)}`);
@@ -1945,6 +2077,349 @@ async function leerBuzon() {
     if (esperan.has(i.number)) continue;
     await gh(cfg.token, `/repos/${cfg.repo}/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) }).catch(() => {});
   }
+}
+
+/* ---------------- Cuenta Nu y cajita ---------------- */
+// Tu plata no es solo el mes: hay un saldo en la Cuenta Nu, plata guardada en una cajita que rinde todos los días
+// (una parte tuya y otra de tus papás) y efectivo. Pasar plata a la cajita o sacarla no es gasto ni ingreso.
+
+const TASA_CAJITA = 9.35; // % efectivo anual de las cajitas de Nu desde el 6 de octubre de 2026 (se cambia en Ajustes)
+const PARTES_CAJITA = [{ id: 'mia', nombre: 'Tuya' }, { id: 'papas', nombre: 'De tus papás' }];
+
+function cajita() { return db.cajita && Array.isArray(db.cajita.partes) ? db.cajita : null; }
+function crearCajita() {
+  db.cajita = { tasa: TASA_CAJITA, desde: hoy(), partes: PARTES_CAJITA.map(p => ({ ...p, base: 0, aporte: 0, aporteDesde: hoy() })), movs: [] };
+  return db.cajita;
+}
+function crece(c, desde, hasta) { return Math.pow(1 + (Number(c.tasa) || 0) / 100, Math.max(0, diaNum(hasta) - diaNum(desde)) / 365); }
+function tasaDiaria() { const c = cajita(); return c ? Math.pow(1 + (Number(c.tasa) || 0) / 100, 1 / 365) - 1 : 0; }
+function nombreParte(id) { return id === 'papas' ? 'de tus papás' : 'tuya'; }
+
+// Lo que hay en una parte de la cajita en una fecha: cada peso que entró crece día a día con la tasa.
+function valorParte(id, fecha = hoy()) {
+  const c = cajita(); if (!c) return 0;
+  const p = c.partes.find(x => x.id === id); if (!p) return 0;
+  let s = (Number(p.base) || 0) * crece(c, c.desde, fecha);
+  for (const m of c.movs || []) if (m.parte === id && !m.cerrado && m.fecha <= fecha) s += m.monto * crece(c, m.fecha, fecha);
+  return Math.max(0, s);
+}
+function valorCajita(fecha = hoy()) { const c = cajita(); return c ? c.partes.reduce((s, p) => s + valorParte(p.id, fecha), 0) : 0; }
+// Lo que rindió entre dos fechas, sin contar lo que metiste o sacaste.
+function rindioCajita(desde, hasta = hoy()) {
+  const c = cajita(); if (!c) return 0;
+  if (desde < c.desde) desde = c.desde;
+  const neto = (c.movs || []).filter(m => !m.cerrado && m.fecha > desde && m.fecha <= hasta).reduce((s, m) => s + m.monto, 0);
+  return Math.max(0, valorCajita(hasta) - valorCajita(desde) - neto);
+}
+
+// Meter (monto > 0) o sacar (monto < 0) plata de una parte de la cajita.
+function moverCajita(monto, parte, desc, fecha = hoy(), origen = 'frase', extra = {}) {
+  const c = cajita() || crearCajita();
+  const p = c.partes.find(x => x.id === parte) || c.partes[0];
+  // Anterior a tu último cuadre: ese valor ya lo traía, se guarda solo como registro.
+  // (Un aviso se compara por la hora en que llegó; una frase, por el día que dice.)
+  const cuadre = Number(c.ultimoCuadre) || 0;
+  const yaContado = cuadre > 0 && (extra.creado ? extra.creado < cuadre : fecha < fechaLocal(cuadre));
+  if (monto < 0 && !yaContado && -monto > valorParte(p.id, hoy()) + 1) return { error: `En la cajita ${nombreParte(p.id)} hay ${f(valorParte(p.id, fecha))}: no alcanza para sacar ${f(-monto)}.` };
+  const m = { id: nuevoId(), fecha, monto: Math.round(monto), parte: p.id, desc, origen, creado: Date.now(), ...extra };
+  if (yaContado) { m.cerrado = true; m.yaContado = true; }
+  c.movs = c.movs || [];
+  c.movs.push(m);
+  c.movs = c.movs.slice(-300);
+  p.aporte = (Number(p.aporte) || 0) + m.monto;
+  return { m };
+}
+
+// Lo que rindió este mes: lo guardado de antes de reiniciar la cuenta, más lo de desde entonces.
+function inicioMesCajita() { return fechaMenos(partes(hoy()).d); } // último día del mes pasado
+function rindioMes() {
+  const c = cajita(); if (!c) return 0;
+  return (Number((c.rindio || {})[mesDe(hoy())]) || 0) + rindioCajita(inicioMesCajita());
+}
+
+// Desde hoy la cajita tiene estos valores (las partes que no vienen quedan como estaban). Si lo escribes tú en Ajustes,
+// eso es lo que pusiste en esa parte; si es un cuadre con lo que dice Nu, lo que cambió fue rendimiento.
+function fijarCajita(valores, cuadre = false) {
+  const c = cajita() || crearCajita();
+  const ym = mesDe(hoy());
+  c.rindio = c.rindio || {};
+  c.rindio[ym] = (Number(c.rindio[ym]) || 0) + rindioCajita(inicioMesCajita());
+  for (const k of Object.keys(c.rindio)) if (k < mesMover(ym, -12)) delete c.rindio[k];
+  const nuevos = {};
+  for (const p of c.partes) nuevos[p.id] = Math.max(0, Math.round(valores[p.id] ?? valorParte(p.id)));
+  for (const p of c.partes) {
+    if (!cuadre && valores[p.id] !== undefined) { p.aporte = nuevos[p.id]; p.aporteDesde = hoy(); }
+    p.base = nuevos[p.id];
+  }
+  for (const m of c.movs || []) m.cerrado = true;
+  c.desde = hoy();
+}
+
+function cuadrarCajita(total, parte = '') {
+  const c = cajita();
+  if (parte) {
+    const antes = valorParte(parte);
+    // Si esa parte estaba vacía, lo que dices es lo que pusiste (no rendimiento).
+    fijarCajita({ [parte]: total }, antes > 0);
+    cajita().ultimoCuadre = Date.now();
+    return `Listo: lo ${parte === 'papas' ? 'de tus papás' : 'tuyo'} en la cajita quedó en ${f(total)} (antes calculaba ${f(antes)}).`;
+  }
+  const est = valorCajita();
+  if (!c || est <= 0) { fijarCajita({ mia: total, papas: 0 }); cajita().ultimoCuadre = Date.now(); return `Listo: anoté ${f(total)} en tu cajita. Si una parte es de tus papás, sepárala en Ajustes.`; }
+  const dif = Math.round(total - est);
+  const v = {};
+  for (const p of c.partes) v[p.id] = valorParte(p.id) * total / est;
+  fijarCajita(v, true);
+  c.ultimoCuadre = Date.now();
+  // Una diferencia chiquita a favor es rendimiento que yo no calculé (la tasa exacta de Nu).
+  if (dif > 0 && dif <= est * 0.01) c.rindio[mesDe(hoy())] = (Number(c.rindio[mesDe(hoy())]) || 0) + dif;
+  if (Math.abs(dif) < 2) return `Ya cuadra: la cajita tiene ${f(total)}.`;
+  return `Listo, la cajita quedó en ${f(total)}: ${dif > 0 ? `${f(dif)} más` : `${f(-dif)} menos`} de lo que yo calculaba. Repartí la diferencia entre lo tuyo y lo de tus papás.`;
+}
+
+// Lo que debería haber en la Cuenta Nu: el último saldo que me dijiste, más lo que entró y menos lo que salió después
+// (lo pagado en efectivo no sale de Nu; lo que pasaste a la cajita sí).
+function saldoNuCalculado() {
+  const s = db.saldoNu;
+  if (!s) return null;
+  const despues = m => m.fecha > s.fecha || (m.fecha === s.fecha && (m.creado || 0) > s.creado);
+  let v = Number(s.monto) || 0;
+  for (const m of db.movimientos) {
+    if (m.efectivo || !despues(m)) continue;
+    v += m.tipo === 'ingreso' ? m.monto : -m.monto;
+  }
+  for (const m of cajita()?.movs || []) if (despues(m)) v -= m.monto;
+  return Math.round(v);
+}
+
+// «Pasé 200 mil a la cajita», «saqué 100 mil de la cajita», «mi mamá metió 500 mil a la cajita»,
+// «en la cajita tengo 6 millones». Solo cuenta si habla de TU cajita («la/mi cajita», «cajita de Nu»):
+// «5 mil en una cajita de regalo» es un gasto normal. Si la frase no es de la cajita, null.
+const RE_TU_CAJITA = /\b(?:la|mi|las|mis|tu|tus|esa|esta)\s+cajitas?\b|\bcajitas?\s+de\s+(?:nu|ahorros?)\b/;
+const DET_CAJITA = '(?:la|mi|las|mis|tu|tus|esa|esta)\\s+cajitas?';
+
+// «1,2 millones» se queda como 1,2; «389.082,50» pierde los centavos.
+function sinCentavos(texto) {
+  return String(texto).replace(/(\d),(\d{1,2})\b(?!\s*(?:mil|millon|millones|millón|k|lucas|palos)\b)/gi, '$1');
+}
+// «0», «cero», «nada», «ni un peso», sin ninguna otra cifra.
+function esCero(texto) {
+  const n = norm(texto);
+  return !/[1-9]/.test(String(texto)) && !/\b(mil|millon|millones|lucas|palos)\b/.test(n) && /(^|\s)(0+|cero|nada|ni un peso)(\s|$)/.test(n);
+}
+
+function fraseCajita(texto) {
+  const n = norm(texto);
+  if (!RE_TU_CAJITA.test(n)) return null;
+  const papas = /\b(mama|papa|papas|madre|padre|familia)\b/.test(n);
+  const parte = papas ? 'papas' : 'mia';
+  const deCajita = new RegExp(`\\b(?:de|desde)\\s+${DET_CAJITA}\\b`).test(n);
+  const aCajita = new RegExp(`\\b(?:a|en|para|pa)\\s+${DET_CAJITA}\\b`).test(n);
+  const queda = RE_QUEDA.test(n) || /\b(saldo|hay|tiene|quedo en|quedo con|es|son|esta en|estan en|llega a)\b/.test(n);
+  // En un cuadre, «lo de mis papás» o «lo mío» fija solo esa parte; si no, es el total.
+  const parteCuadre = papas ? 'papas' : /\b(lo mio|mi parte|la mia)\b/.test(n) ? 'mia' : '';
+  const mueve = /\b(pase|paso|meti|metio|guarde|saque|saco|retire|movi|puse|puso|deposite|ahorre)\b/.test(n);
+  if (esCero(texto)) return mueve ? null : { accion: 'cuadrar', monto: 0, parte: parteCuadre };
+  // «en Nu tengo 150 mil y en la cajita…» sin partir: no se puede saber qué cifra es de qué.
+  if (/\bnu\b/.test(n.replace(/\bcajitas?\s+de\s+nu\b/g, '')) && !mueve) return { error: 'Escribe por separado lo de Nu y lo de la cajita: «en Nu tengo 150 mil» y «en la cajita tengo 6 millones».' };
+  const r = entenderFrase(sinCentavos(texto));
+  if (r.error) return { error: 'No entendí el valor. Escribe algo como «pasé 200 mil a la cajita» o «en la cajita tengo 6 millones».' };
+  if (deCajita && /\b(saque|saco|sacamos|sacaron|retire|retiro|pase|paso|movi|baje|quite|traje|devolvi|use)\b/.test(n)) return { accion: 'sacar', monto: r.monto, parte, fecha: r.fecha };
+  if (aCajita && /\b(pase|paso|meti|metio|metieron|guarde|guardo|ahorre|puse|puso|pusieron|deposite|movi|mande|envie|agregue|consigne|consigno|sume)\b/.test(n)) return { accion: 'meter', monto: r.monto, parte, fecha: r.fecha };
+  if (queda) {
+    // Al cuadrar va una sola cifra: «6 millones, 4 son de mi mamá» o «2 míos y 4 de mis papás» se hace por partes.
+    const cifras = (sinCentavos(texto).match(/\d+(?:[.,]\d+)*/g) || []).length;
+    if (cifras > 1 || (papas && /\b(mio|mios|mia|mias)\b/.test(n))) return { error: 'Cuadra cada parte por separado: «lo mío en la cajita es 2 millones» y «lo de mis papás en la cajita es 4 millones».' };
+    return { accion: 'cuadrar', monto: r.monto, parte: parteCuadre };
+  }
+  // Mover plata sin decir para dónde.
+  if (/\b(pase|paso|meti|guarde|saque|retire|movi)\b/.test(n)) return { error: '¿Metiste o sacaste? Escribe «pasé 200 mil a la cajita» o «saqué 100 mil de la cajita».' };
+  // Sin verbo de la cajita («15 mil en la cajita feliz»): es un gasto normal.
+  return null;
+}
+
+// Aplica una o varias frases de la cajita. Devuelve los textos para mostrar y los movimientos (para «Deshacer»).
+function aplicarCajita(lista) {
+  const avisos = [], ids = [];
+  for (const caj of lista) {
+    if (caj.accion === 'cuadrar') {
+      const antes = caj.parte ? valorParte(caj.parte) : valorCajita();
+      if (antes > 0 && Math.abs(caj.monto - antes) > antes * 0.5 && !confirm(`La cajita${caj.parte ? ` (${nombreParte(caj.parte)})` : ''} quedaría en ${f(caj.monto)} y yo calculaba ${f(antes)}. ¿Es correcto?`)) { avisos.push('No cambié la cajita.'); continue; }
+      avisos.push(cuadrarCajita(caj.monto, caj.parte));
+      continue;
+    }
+    const sacar = caj.accion === 'sacar';
+    const desc = sacar ? 'Sacaste de la cajita' : caj.parte === 'papas' ? 'Plata de tus papás a la cajita' : 'Pasaste a la cajita';
+    const r = moverCajita(sacar ? -caj.monto : caj.monto, caj.parte, desc, caj.fecha);
+    if (r.error) return { error: r.error, avisos, ids };
+    ids.push(r.m.id);
+    avisos.push(sacar
+      ? `Listo: sacaste ${f(caj.monto)} de la cajita${caj.parte === 'papas' ? ' (de lo de tus papás)' : ''}. Volvió a tu Cuenta Nu: no cuenta como ingreso.`
+      : `Listo: ${f(caj.monto)} a la cajita${caj.parte === 'papas' ? ' (de lo de tus papás)' : ''}. Sale de tu Cuenta Nu, pero no cuenta como gasto.`);
+  }
+  return { avisos, ids };
+}
+
+function deshacerCajita(ids) {
+  const c = cajita(); if (!c) return 0;
+  let n = 0;
+  for (const id of ids || []) {
+    const m = c.movs.find(x => x.id === id);
+    if (!m) continue;
+    const p = c.partes.find(x => x.id === m.parte);
+    if (p) p.aporte = (Number(p.aporte) || 0) - m.monto;
+    // Si ya estaba sumado en la base (después de un cuadre o un cambio de tasa), se le quita con lo que rindió.
+    if (p && m.cerrado && !m.yaContado) p.base = Math.max(0, (Number(p.base) || 0) - m.monto * crece(c, m.fecha, c.desde));
+    c.movs = c.movs.filter(x => x !== m);
+    n++;
+  }
+  return n;
+}
+
+// Un valor escrito a mano: «1.250.000», «1,2 millones», «150 mil», «0». null si no se entiende.
+function valorEscrito(t) {
+  const s = String(t ?? '').trim();
+  if (!s) return null;
+  if (esCero(s)) return 0;
+  if (/[a-z]/i.test(s.replace(/\$|cop/gi, ''))) { const r = entenderFrase(sinCentavos(s)); return r.error ? null : r.monto; }
+  if (!/\d/.test(s) || /[^\d\s$.,]/.test(s)) return null;
+  return Number(s.replace(/[,.]\d{1,2}$/, '').replace(/\D/g, ''));
+}
+
+function fmtTasa(t) { return `${String(Math.round((Number(t) || 0) * 100) / 100).replace('.', ',')} %`; }
+
+function tarjetaPlata() {
+  const c = cajita(), nu = saldoNuCalculado(), ef = bolsillo();
+  if (!c && nu === null) return `<section class="card plata" aria-label="Tu plata"><h2>Tu plata</h2>
+    <p class="small">Dime cuánto tienes y llevo la cuenta de tu Cuenta Nu y tu cajita: escribe arriba «en Nu tengo 150 mil» y «en la cajita tengo 2 millones».</p></section>`;
+  const mia = valorParte('mia'), papas = valorParte('papas'), caj = mia + papas;
+  const tuya = (nu || 0) + mia + ef;
+  return `<section class="card plata" aria-label="Tu plata">
+    <h2>Tu plata</h2>
+    <div class="plata-fila"><span>Cuenta Nu</span>${nu === null ? '<button type="button" class="enlace" data-acc="cuadrar">¿Cuánto tienes?</button>' : `<b class="${nu < 0 ? 'neg' : ''}">${f(nu)}</b>`}</div>
+    ${c ? `<div class="plata-fila"><span>Cajita</span><b>${f(caj)}</b></div>
+      <div class="plata-sub"><span>Tuya ${f(mia)}</span><span>De tus papás ${f(papas)}</span></div>
+      <p class="small plata-rinde">Rinde unos <b>${f(caj * tasaDiaria())} al día</b> (${fmtTasa(c.tasa)} efectivo anual). Este mes lleva ${f(rindioMes())}.</p>` : ''}
+    ${ef > 0 ? `<div class="plata-fila"><span>Efectivo</span><b>${f(ef)}</b></div>` : ''}
+    <div class="plata-fila total"><span>Lo tuyo en total</span><b>${f(tuya)}</b></div>
+    ${nu !== null && nu < 0 ? '<p class="nota ojo">La Cuenta Nu me da negativo: seguro falta anotar algo que te entró. Toca «Cuadrar Nu» y dime cuánto dice la app de Nu.</p>' : ''}
+    <div class="acciones" style="justify-content:flex-start">
+      <button type="button" class="btn" data-acc="cuadrar">Cuadrar Nu</button>
+      <button type="button" class="btn" data-acc="cuadrar-cajita">Cuadrar cajita</button>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Para mover plata escribe arriba «pasé 200 mil a la cajita» o «saqué 100 mil de la cajita».</p>
+  </section>`;
+}
+
+function movsCajitaHtml() {
+  const L = (cajita()?.movs || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0)).slice(0, 8);
+  if (!L.length) return '';
+  return `<h3 class="sub-titulo">Lo último que entró o salió</h3>` + L.map(m => `<div class="regla">
+    <span>${esc(fechaCorta(m.fecha))} · ${esc(m.desc)} · <b>${m.monto > 0 ? '+' : '−'}${f(Math.abs(m.monto))}</b> (${esc(nombreParte(m.parte))})</span>
+    <button type="button" data-acc="borrar-cajita" data-id="${esc(m.id)}">Borrar</button>
+  </div>`).join('');
+}
+
+function tarjetaCajitaAjustes() {
+  const c = cajita();
+  const v = id => c ? Math.round(valorParte(id)) : 0;
+  const ganado = id => { const p = c?.partes.find(x => x.id === id); return p ? valorParte(id) - (Number(p.aporte) || 0) : 0; };
+  const desdeP = id => { const p = c?.partes.find(x => x.id === id); return (p && p.aporteDesde) || c.desde; };
+  return `<section class="card">
+    <h2>Cajita de Nu</h2>
+    <p class="small muted">Lo que tienes guardado en la cajita, separado en lo tuyo y lo de tus papás. La app le suma lo que rinde cada día. Si Nu cambia la tasa, cámbiala aquí.</p>
+    <label class="campo"><span>Lo tuyo hoy</span>
+      <input data-cajita="mia" inputmode="numeric" class="monto-input" value="${v('mia') ? fmtN.format(v('mia')) : ''}" placeholder="0">
+      ${c && ganado('mia') >= 1 ? `<div class="ayuda">Ha rendido ${f(ganado('mia'))} desde el ${esc(fechaCorta(desdeP('mia')))}.</div>` : ''}
+    </label>
+    <label class="campo"><span>Lo de tus papás hoy</span>
+      <input data-cajita="papas" inputmode="numeric" class="monto-input" value="${v('papas') ? fmtN.format(v('papas')) : ''}" placeholder="0">
+      ${c && ganado('papas') >= 1 ? `<div class="ayuda">Ha rendido ${f(ganado('papas'))} desde el ${esc(fechaCorta(desdeP('papas')))}.</div>` : ''}
+    </label>
+    <label class="campo"><span>Tasa (% efectivo anual)</span>
+      <input id="aj-tasa" inputmode="decimal" value="${esc(String(c ? c.tasa : TASA_CAJITA).replace('.', ','))}">
+      <div class="ayuda">Con esa tasa, cada millón rinde unos ${f(1e6 * (Math.pow(1 + (Number(c ? c.tasa : TASA_CAJITA) || 0) / 100, 1 / 365) - 1))} al día. La ves en la app de Nu, en la cajita.</div>
+    </label>
+    ${movsCajitaHtml()}
+  </section>`;
+}
+
+/* ---------------- App de Android: lector de avisos propio ---------------- */
+// Instalada como app de Android, la página tiene window.Nativo: lee sola las notificaciones de Nu (ya no hace falta
+// MacroDroid), dicta por voz y guarda copias en Descargas. En el navegador, Nativo no existe y todo sigue igual.
+
+const NATIVO = (() => { try { return window.Nativo && typeof window.Nativo.estado === 'function' ? window.Nativo : null; } catch { return null; } })();
+const KEY_ULTIMO_AVISO = 'misFinanzas.ultimoAviso';
+const APK = 'descargas/mis-finanzas.apk';
+
+function estadoNativo() { try { return NATIVO ? JSON.parse(NATIVO.estado()) : null; } catch { return null; } }
+// La app de Android sube los avisos al buzón con la misma llave de GitHub que usa esta página.
+function avisarNativo() { if (!NATIVO) return; const c = nubeCfg(); try { NATIVO.configurar(c?.token || '', c?.repo || ''); } catch { /* versión vieja */ } }
+window.avisosNativosSubidos = n => { if (n > 0) { ultimaRevision = 0; revisarNube(); } };
+window.dictadoNativo = t => {
+  const modo = ui.modoDictado; ui.modoDictado = null;
+  document.querySelectorAll('.mic.escuchando').forEach(b => b.classList.remove('escuchando'));
+  if (t) anotarFrase(t, modo === 'efectivo' ? { efectivo: true, donde: 'efectivo' } : {});
+};
+
+function ultimoAvisoConocido() {
+  let t = Number(localStorage.getItem(KEY_ULTIMO_AVISO)) || 0;
+  for (const m of db.movimientos) if (m.origen === 'aviso' && (m.creado || 0) > t) t = m.creado;
+  const e = estadoNativo();
+  if (e && e.ultimoAviso > t) t = e.ultimoAviso;
+  return t;
+}
+
+// Si los avisos dejan de llegar (como pasó cuando MacroDroid se venció), se avisa en Inicio.
+function notaLector() {
+  const cfg = nubeCfg();
+  const e = estadoNativo();
+  const estilo = 'style="display:block;text-decoration:none;color:inherit"';
+  if (e && !e.permiso) return `<a class="nota alerta" href="#ajustes" ${estilo}>La app todavía no puede leer los avisos de Nu: falta darle permiso. Toca aquí.</a>`;
+  if (!cfg || cfg.buzon === 'sin-permiso') return '';
+  const t = ultimoAvisoConocido();
+  if (!t) return '';
+  const dias = Math.floor((Date.now() - t) / 864e5);
+  if (dias < 3) return '';
+  return `<a class="nota ojo" href="#ajustes" ${estilo}>Hace ${dias} días no llega ningún aviso de Nu. Si sí has usado Nu, el lector de avisos no está funcionando: revísalo en Ajustes.</a>`;
+}
+
+function tarjetaLector() {
+  const cfg = nubeCfg();
+  const e = estadoNativo();
+  if (e) {
+    return `<section class="card lector">
+      <h2>Lector de avisos de Nu</h2>
+      ${e.permiso
+        ? '<p class="small">Activo: esta app lee sola las notificaciones de Nu. Ya no necesitas MacroDroid.</p>'
+        : `<p class="nota alerta">Falta un permiso: la app todavía no puede leer las notificaciones de Nu.</p>
+          <ol class="small pasos">
+            <li>Toca «Dar permiso» y activa «Mis finanzas».</li>
+            <li>Si Android dice «Ajuste restringido»: toca «Info de la app», luego los tres puntos de arriba a la derecha y «Permitir ajustes restringidos». Vuelve aquí y toca «Dar permiso» otra vez.</li>
+          </ol>`}
+      <p class="small">Último aviso de Nu: <b>${e.ultimoAviso ? esc(cuandoFue(e.ultimoAviso)) : 'todavía ninguno'}</b>${e.ultimoTitulo ? ` («${esc(e.ultimoTitulo)}»)` : ''}.${e.pendientes ? ` Hay ${e.pendientes} esperando para subirse.` : ''}</p>
+      ${!cfg ? '<p class="small muted">Conecta tu GitHub (más abajo) para que los avisos se anoten solos.</p>' : ''}
+      ${e.error ? `<p class="nota ojo">${esc(e.error)}</p>` : ''}
+      <div class="acciones" style="justify-content:flex-start">
+        ${e.permiso ? '' : '<button type="button" class="btn primario" data-acc="permiso-avisos">Dar permiso</button><button type="button" class="btn" data-acc="info-app">Info de la app</button>'}
+        <button type="button" class="btn" data-acc="bateria">Que el ahorro de batería no la apague</button>
+        ${e.pendientes && cfg ? '<button type="button" class="btn" data-acc="subir-avisos">Subir ahora</button>' : ''}
+      </div>
+    </section>`;
+  }
+  const t = ultimoAvisoConocido();
+  return `<section class="card lector">
+    <h2>Lector de avisos de Nu</h2>
+    <p class="small">Instala la app de Android de Mis finanzas y ella misma lee las notificaciones de Nu: ya no necesitas MacroDroid.${t ? ` El último aviso que llegó fue ${esc(cuandoFue(t))}.` : ''}</p>
+    <a class="btn primario bloque" href="${APK}" download="mis-finanzas.apk">Descargar la app de Android</a>
+    <ol class="small pasos">
+      <li>Abre el archivo cuando baje y toca «Instalar». Si Android pregunta, permite instalar apps desde Chrome.</li>
+      <li>${cfg ? 'Toca «Copiar mi llave» aquí abajo. En la app nueva ve a Ajustes, pégala en «Copia en tu GitHub» y toca «Conectar»: se traen todos tus datos.' : 'En la app nueva ve a Ajustes y conecta tu GitHub.'}</li>
+      <li>En la app nueva, en Ajustes, toca «Dar permiso» en «Lector de avisos de Nu».</li>
+      <li>Apaga la macro «Avisos Nu» de MacroDroid. Desde ahí usa solo la app nueva.</li>
+    </ol>
+    ${cfg ? '<div class="acciones" style="justify-content:flex-start"><button type="button" class="btn" data-acc="copiar-llave">Copiar mi llave</button></div><p class="small muted">La llave queda copiada en este celular: pégala solo en la app nueva y no la mandes por chat.</p>' : ''}
+  </section>`;
 }
 
 /* ---------------- Render y eventos ---------------- */
@@ -1991,10 +2466,21 @@ vista.addEventListener('click', async e => {
   if (acc === 'mes-ant') { ui.mes = mesMover(ui.mes, -1); render(); }
   else if (acc === 'mes-sig') { ui.mes = mesMover(ui.mes, 1); render(); }
   else if (acc === 'editar') abrirMovimiento(b.dataset.id);
-  else if (acc === 'deshacer') { const ids = new Set(ui.ultimo?.ids || []); db.movimientos = db.movimientos.filter(x => !ids.has(x.id)); ui.ultimo = null; guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'deshacer') {
+    const ids = new Set(ui.ultimo?.ids || []);
+    const antes = db.movimientos.length;
+    db.movimientos = db.movimientos.filter(x => !ids.has(x.id));
+    const n = (antes - db.movimientos.length) + deshacerCajita(ui.ultimo?.cajitaIds);
+    ui.ultimo = null; guardar(); render(); toast(n ? 'Listo, lo quité' : 'Eso ya no estaba');
+  }
+  else if (acc === 'borrar-cajita') { if (confirm('¿Borrar este movimiento de la cajita?')) { deshacerCajita([b.dataset.id]); guardar(); render(); toast('Listo, lo quité'); } }
   else if (acc === 'dudoso-gasto') anotarDudoso(Number(b.dataset.i), 'gasto');
   else if (acc === 'dudoso-ingreso') anotarDudoso(Number(b.dataset.i), 'ingreso');
-  else if (acc === 'dudoso-quitar') { db.avisosDudosos.splice(Number(b.dataset.i), 1); guardar(); render(); toast('Listo, lo quité'); }
+  else if (acc === 'dudoso-quitar') {
+    const [x] = db.avisosDudosos.splice(Number(b.dataset.i), 1);
+    if (x && x.n) db.avisosVistos = [...(db.avisosVistos || []), x.n].slice(-200);
+    guardar(); render(); toast('Listo, lo quité');
+  }
   else if (acc === 'alternar-efectivo') {
     const ms = (ui.ultimo?.ids || []).map(id => db.movimientos.find(x => x.id === id)).filter(m => m && m.tipo === 'gasto' && !m.retiro && !m.usd && m.cat !== 'efectivo');
     const poner = !ms.every(m => m.efectivo);
@@ -2002,13 +2488,31 @@ vista.addEventListener('click', async e => {
     guardar(); render(); toast(poner ? 'Listo: lo descuento de tu efectivo' : 'Listo: quedó como pagado con Nu');
   }
   else if (acc === 'cuadrar') {
-    const t = prompt('¿Cuánto tienes en Nu ahora mismo? Escribe el saldo que dice la app de Nu.');
+    const t = prompt('¿Cuánto tienes en Nu ahora mismo? Escribe el saldo que dice la app de Nu (sin contar la cajita).');
     if (t !== null) {
-      const v = Number(String(t).replace(/[,.]\d{1,2}$/, '').replace(/\D/g, ''));
-      if (v) cuadrarNu(v); else toast('No entendí el valor');
+      const v = valorEscrito(t);
+      if (v === null) toast('No entendí el valor');
+      else cuadrarNu(v);
     }
   }
   else if (acc === 'dictar') dictar(b);
+  else if (acc === 'cuadrar-cajita') {
+    const t = prompt('¿Cuánto hay en tu cajita ahora mismo? Escribe lo que dice la app de Nu (todo junto: lo tuyo y lo de tus papás).');
+    if (t !== null) {
+      const v = valorEscrito(t);
+      const est = valorCajita();
+      if (v === null) toast('No entendí el valor');
+      else if (est > 0 && Math.abs(v - est) > est * 0.5 && !confirm(`La cajita quedaría en ${f(v)} y yo calculaba ${f(est)}. ¿Es correcto?`)) toast('No cambié nada');
+      else { const aviso = cuadrarCajita(v); guardar(); ui.ultimo = { aviso, donde: 'inicio' }; render(); }
+    }
+  }
+  else if (acc === 'dudoso-cajita-envio') anotarEnvioCajita(Number(b.dataset.i));
+  else if (acc === 'dudoso-cajita') anotarDudosoCajita(Number(b.dataset.i), b.dataset.parte, Number(b.dataset.signo));
+  else if (acc === 'permiso-avisos') { try { NATIVO.abrirPermiso(); } catch { /* sin app */ } }
+  else if (acc === 'info-app') { try { NATIVO.abrirInfoApp(); } catch { /* sin app */ } }
+  else if (acc === 'bateria') { try { NATIVO.abrirBateria(); } catch { /* sin app */ } }
+  else if (acc === 'subir-avisos') { try { NATIVO.enviarAhora(); toast('Subiendo avisos…'); } catch { /* sin app */ } }
+  else if (acc === 'copiar-llave') { const c = nubeCfg(); if (c) { try { await navigator.clipboard.writeText(c.token); toast('Llave copiada: pégala en la app nueva'); } catch { alert('No pude copiarla. Abre la app nueva y crea una llave nueva en GitHub.'); } } }
   else if (acc === 'ver-cat') { ui.filtroCat = b.dataset.cat; ui.busca = ''; location.hash = '#movimientos'; }
   else if (acc === 'ejemplo') { cargarEjemplo(); render(); toast('Datos de ejemplo cargados'); }
   else if (acc === 'quitar-ejemplo') { db = dbVacia(); guardar(); render(); toast('Listo, empezaste de cero'); }
@@ -2041,7 +2545,7 @@ vista.addEventListener('input', e => {
     render();
     const n = $('#busca'); n.focus(); n.setSelectionRange(pos, pos);
   }
-  if (t.id === 'aj-ingreso' || t.dataset.pres !== undefined) {
+  if (t.id === 'aj-ingreso' || t.dataset.pres !== undefined || t.dataset.cajita !== undefined) {
     const d = t.value.replace(/\D/g, '');
     t.value = d ? fmtN.format(Number(d)) : '';
   }
@@ -2054,6 +2558,22 @@ vista.addEventListener('change', async e => {
   else if (t.id === 'aj-meta') { db.ajustes.metaAhorro = Math.max(0, Math.min(80, Math.round(Number(t.value) || 0))); guardar(); render(); toast('Meta guardada'); }
   else if (t.dataset.pres !== undefined) { cat(t.dataset.pres).presupuesto = Number(t.value.replace(/\D/g, '')) || 0; guardar(); toast('Tope guardado'); }
   else if (t.dataset.tipo !== undefined) { cat(t.dataset.tipo).tipo = t.value; guardar(); }
+  else if (t.dataset.cajita !== undefined) {
+    const v = {}; v[t.dataset.cajita] = Number(t.value.replace(/\D/g, '')) || 0;
+    fijarCajita(v); cajita().ultimoCuadre = Date.now(); guardar(); toast('Cajita guardada');
+  }
+  else if (t.id === 'aj-tasa') {
+    const txt = String(t.value).trim().replace(/\s*%$/, '');
+    const c = cajita();
+    if (!/^\d{1,2}(?:[.,]\d{1,2})?$/.test(txt) || Number(txt.replace(',', '.')) > 40) {
+      toast('Escribe la tasa como 9,35 (entre 0 y 40)');
+      t.value = String(c ? c.tasa : TASA_CAJITA).replace('.', ',');
+      return;
+    }
+    // Lo rendido hasta hoy queda con la tasa vieja; desde hoy cuenta la nueva.
+    if (c) fijarCajita({}, true); else crearCajita();
+    cajita().tasa = Number(txt.replace(',', '.')); guardar(); toast('Tasa guardada');
+  }
   else if (t.dataset.imp !== undefined) {
     const x = ui.preview[Number(t.dataset.imp)];
     x.incluir = t.checked;
@@ -2150,6 +2670,12 @@ async function copiar(texto) {
 
 async function exportar() {
   const nombre = `mis-finanzas-copia-${hoy()}.json`;
+  if (NATIVO) {
+    let ok = false;
+    try { ok = NATIVO.guardarArchivo(nombre, JSON.stringify(db, null, 2)); } catch { ok = false; }
+    toast(ok ? `Copia guardada en Descargas: ${nombre}` : 'No pude guardar la copia');
+    return;
+  }
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const archivo = new File([blob], nombre, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
@@ -2181,6 +2707,7 @@ irA(location.hash);
   if (compartido) { history.replaceState(null, '', location.pathname + '#inicio'); ui.vista = 'inicio'; anotarFrase(compartido); }
 }
 
+avisarNativo();
 revisarNube();
 actualizarDolar();
 document.addEventListener('visibilitychange', () => {
